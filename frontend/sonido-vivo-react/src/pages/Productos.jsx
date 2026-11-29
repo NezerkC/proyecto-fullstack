@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { Alert, Spinner } from 'react-bootstrap'
 import ProductCard from '../components/ProductCard'
 import { useCart } from '../context/CartContext'
-import { obtenerCatalogoPublico } from '../services/api'
+import { CATEGORIAS_CATALOGO, obtenerCatalogoPublico } from '../services/api'
 
-const CATEGORIAS = ['Todas', 'Cuerdas', 'Audio Pro', 'Percusion', 'Teclados', 'Vientos', 'Accesorios']
+const CATEGORIAS = ['Todas', ...CATEGORIAS_CATALOGO]
 
 function Productos() {
   const [productos, setProductos] = useState([])
@@ -20,7 +20,10 @@ function Productos() {
     let montado = true
     setLoading(true)
 
-    const params = categoriaSeleccionada !== 'Todas' ? { categoria: categoriaSeleccionada } : {}
+    const params = {
+      estado: 'ACTIVO',
+      ...(categoriaSeleccionada !== 'Todas' ? { categoria: categoriaSeleccionada } : {}),
+    }
     obtenerCatalogoPublico(params)
       .then((res) => {
         if (!montado) return
@@ -40,13 +43,17 @@ function Productos() {
     }
   }, [categoriaSeleccionada])
 
+  const termino = busqueda.trim().toLowerCase()
   const productosFiltrados = productos.filter((p) => {
-    const coincideTexto =
-      p.nombre?.toLowerCase().includes(busqueda.toLowerCase()) ||
-      p.codigo?.toLowerCase().includes(busqueda.toLowerCase()) ||
-      p.codigoLegacy?.toLowerCase().includes(busqueda.toLowerCase()) ||
-      p.marca?.toLowerCase().includes(busqueda.toLowerCase())
-    return coincideTexto
+    if (p.estado === 'DESCONTINUADO') return false
+    if (!termino) return true
+    return (
+      p.nombre?.toLowerCase().includes(termino) ||
+      p.codigo?.toLowerCase().includes(termino) ||
+      p.codigoLegacy?.toLowerCase().includes(termino) ||
+      p.marca?.toLowerCase().includes(termino) ||
+      p.subcategoria?.toLowerCase().includes(termino)
+    )
   })
 
   const handleAddToCart = (producto) => {

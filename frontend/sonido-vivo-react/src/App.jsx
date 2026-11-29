@@ -1,5 +1,5 @@
 import { Container } from 'react-bootstrap'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Footer from './components/Footer'
 import Navigation from './components/Navbar'
 import { AuthProvider, useAuth } from './context/AuthContext'
@@ -12,19 +12,23 @@ import Contacto from './pages/Contacto'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Nosotros from './pages/Nosotros'
+import ProductoDetalle from './pages/ProductoDetalle'
 import Productos from './pages/Productos'
+import Registro from './pages/Registro'
 import VendedorPanel from './pages/VendedorPanel'
 
 function ProtectedAdminRoute({ children }) {
   const { isAuthenticated, isAdmin } = useAuth()
-  if (!isAuthenticated) return <Navigate to="/login" replace />
+  const location = useLocation()
+  if (!isAuthenticated) return <Navigate to="/login" state={{ from: location }} replace />
   if (!isAdmin) return <Navigate to="/" replace />
   return children
 }
 
 function ProtectedVendedorRoute({ children }) {
   const { isAuthenticated, isVendedor, isAdmin } = useAuth()
-  if (!isAuthenticated) return <Navigate to="/login" replace />
+  const location = useLocation()
+  if (!isAuthenticated) return <Navigate to="/login" state={{ from: location }} replace />
   if (!isVendedor && !isAdmin) return <Navigate to="/" replace />
   return children
 }
@@ -38,6 +42,7 @@ function AppRoutes() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/productos" element={<Productos />} />
+          <Route path="/producto/:codigo" element={<ProductoDetalle />} />
           <Route path="/nosotros" element={<Nosotros />} />
           <Route path="/blogs" element={<Blogs />} />
           <Route path="/blogs/:id" element={<Blogs />} />
@@ -45,6 +50,7 @@ function AppRoutes() {
           <Route path="/carrito" element={<Carrito />} />
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/registro" element={<Registro />} />
           <Route
             path="/vendedor"
             element={

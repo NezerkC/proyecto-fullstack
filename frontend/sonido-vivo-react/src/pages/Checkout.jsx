@@ -1,20 +1,121 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Col, Form, Row, Spinner, Table } from 'react-bootstrap'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { formatearPrecioCLP } from '../data/productos'
-import { registrarCompraCliente } from '../services/api'
+import {
+  CLIENTES_ORACLE_SEMILLA,
+  obtenerClientes,
+  registrarCompraCliente,
+} from '../services/api'
+
+const CODE_REGEX = /^[A-Z]{1,4}-[A-Z0-9]{2,5}-[A-Z0-9]{2,10}-[0-9]{2}$/
+
+function formatearClienteOption(cliente) {
+  const nombre = cliente.fullName || `${cliente.firstName || ''} ${cliente.lastName || ''}`.trim()
+  const rut = cliente.rut ? ` — ${cliente.rut}` : ''
+  const comuna = cliente.commune ? ` (${cliente.commune})` : ''
+  return `${nombre || `Cliente #${cliente.id}`}${rut}${comuna}`
+}
+
+function construirComprobante(aprobados, fallidos, customerId, clienteSeleccionado) {
+  const ahora = new Date()
+  return {
+    saleReference:
+      aprobados.map(({ res }) => res.saleReference).filter(Boolean).join(', ') ||
+      `SALE-${ahora.getTime()}`,
+    customerId: String(customerId).trim(),
+    customerLabel: clienteSeleccionado
+      ? formatearClienteOption(clienteSeleccionado)
+      : `Cliente #${customerId}`,
+    netTotalClp: aprobados.reduce(
+      (s, { item, res }) => s + (res.netTotalClp ?? item.precio * item.quantity),
+      0
+    ),
+    discountClp: aprobados.reduce((s, { res }) => s + (res.discountClp || 0), 0),
+    registeredAt: aprobados[0].res.registeredAt || ahora.toISOString(),
+    items: aprobados.map(({ item }) => item),
+    pendientes: fallidos,
+  }
+}
 
 function Checkout() {
   const { cartItems, totalAmount, totalItems, removeFromCart } = useCart()
-  const { isAuthenticated, usuario } = useAuth()
+  const { isAuthenticated, isAdmin, isVendedor, usuario } = useAuth()
   const navigate = useNavigate()
 
-  const [customerId, setCustomerId] = useState('')
+  const clienteVinculadoId = usuario?.clienteId ? String(usuario.clienteId) : ''
+  const [clientesDisponibles, setClientesDisponibles] = useState(CLIENTES_ORACLE_SEMILLA)
+  const [cargandoClientes, setCargandoClientes] = useState(false)
+  const [fuenteClientes, setFuenteClientes] = useState(
+    clienteVinculadoId ? 'vinculado' : 'semilla'
+  )
+  const [customerId, setCustomerId] = useState(
+    clienteVinculadoId || CLIENTES_ORACLE_SEMILLA[0].id
+  )
+  const [direccion, setDireccion] = useState('Av. Libertad 1234, Viña del Mar, Valparaíso')
   const [comprobante, setComprobante] = useState(null)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+
+    if (clienteVinculadoId) {
+      setCustomerId(clienteVinculadoId)
+      setFuenteClientes('vinculado')
+      return
+    }
+
+    if (!isAdmin && !isVendedor) {
+      const matchEmail = usuario?.email
+        ? CLIENTES_ORACLE_SEMILLA.find(
+            (c) => c.email.toLowerCase() === usuario.email.toLowerCase()
+          )
+        : null
+      setClientesDisponibles(CLIENTES_ORACLE_SEMILLA)
+      setCustomerId(matchEmail ? matchEmail.id : CLIENTES_ORACLE_SEMILLA[0].id)
+      setFuenteClientes('semilla')
+      return
+    }
+
+    let montado = true
+    setCargandoClientes(true)
+    obtenerClientes()
+      .then((lista) => {
+        if (!montado) return
+        if (Array.isArray(lista) && lista.length > 0) {
+          setClientesDisponibles(lista)
+          const matchEmail = usuario?.email
+            ? lista.find((c) => c.email?.toLowerCase() === usuario.email.toLowerCase())
+            : null
+          setCustomerId(String(matchEmail ? matchEmail.id : lista[0].id))
+          setFuenteClientes('oracle')
+        } else {
+          setClientesDisponibles(CLIENTES_ORACLE_SEMILLA)
+          setCustomerId(CLIENTES_ORACLE_SEMILLA[0].id)
+          setFuenteClientes('semilla')
+        }
+      })
+      .catch(() => {
+        if (!montado) return
+        setClientesDisponibles(CLIENTES_ORACLE_SEMILLA)
+        setCustomerId(CLIENTES_ORACLE_SEMILLA[0].id)
+        setFuenteClientes('semilla')
+      })
+      .finally(() => {
+        if (montado) setCargandoClientes(false)
+      })
+
+    return () => {
+      montado = false
+    }
+  }, [isAuthenticated, isAdmin, isVendedor, clienteVinculadoId, usuario?.email])
+
+  const clienteSeleccionado = clientesDisponibles.find(
+    (c) => String(c.id) === String(customerId)
+  )
 
   if (!isAuthenticated) {
     return (
@@ -49,17 +150,21 @@ function Checkout() {
     )
   }
 
-  const CODE_REGEX = /^[A-Z]{1,4}-[A-Z0-9]{2,5}-[A-Z0-9]{2,10}-[0-9]{2}$/
-
   const validarCarrito = () => {
-    const trimmedCustomer = customerId.trim()
+    const trimmedCustomer = String(customerId || '').trim()
     if (!/^\d+$/.test(trimmedCustomer) || !(Number.parseInt(trimmedCustomer, 10) > 0)) {
-      return 'El ID de cliente Oracle debe ser un entero positivo (ej: 1).'
+      return 'Debes seleccionar un cliente válido para facturar la compra.'
     }
     for (const it of cartItems) {
-      if (!CODE_REGEX.test(it.codigo || '')) return `Código inválido en "${it.nombre}" (${it.codigo}). Quítalo del carro.`
-      if (!Number.isInteger(Number(it.quantity)) || Number(it.quantity) < 1) return `Cantidad inválida en "${it.nombre}".`
-      if (!(Number(it.precio) >= 1000)) return `Precio inválido en "${it.nombre}".`
+      if (!CODE_REGEX.test(it.codigo || '')) {
+        return `Código inválido en "${it.nombre}" (${it.codigo}). Quítalo del carro.`
+      }
+      if (!Number.isInteger(Number(it.quantity)) || Number(it.quantity) < 1) {
+        return `Cantidad inválida en "${it.nombre}".`
+      }
+      if (!(Number(it.precio) >= 1000)) {
+        return `Precio inválido en "${it.nombre}".`
+      }
     }
     return ''
   }
@@ -82,7 +187,7 @@ function Checkout() {
     for (const item of cartItems) {
       try {
         const res = await registrarCompraCliente({
-          customerId: customerId.trim(),
+          customerId: String(customerId).trim(),
           productCode: item.codigo,
           quantity: item.quantity,
           unitPriceClp: item.precio,
@@ -95,15 +200,9 @@ function Checkout() {
     }
 
     if (aprobados.length > 0) {
-      setComprobante({
-        saleReference: aprobados.map(({ res }) => res.saleReference).filter(Boolean).join(', ') || `SALE-${Date.now()}`,
-        customerId: customerId.trim(),
-        netTotalClp: aprobados.reduce((s, { item, res }) => s + (res.netTotalClp ?? item.precio * item.quantity), 0),
-        discountClp: aprobados.reduce((s, { res }) => s + (res.discountClp || 0), 0),
-        registeredAt: aprobados[0].res.registeredAt || new Date().toISOString(),
-        items: aprobados.map(({ item }) => item),
-        pendientes: fallidos,
-      })
+      setComprobante(
+        construirComprobante(aprobados, fallidos, customerId, clienteSeleccionado)
+      )
     }
     if (fallidos.length > 0) {
       setErrorMsg(`No se pudo procesar: ${fallidos.join(' | ')}`)
@@ -138,10 +237,10 @@ function Checkout() {
                     </Col>
 
                     <Col xs={6}>
-                      <strong>ID Cliente (Oracle):</strong>
+                      <strong>Cliente Facturado:</strong>
                     </Col>
                     <Col xs={6} className="text-end">
-                      {comprobante.customerId}
+                      {comprobante.customerLabel}
                     </Col>
 
                     <Col xs={6}>
@@ -162,7 +261,8 @@ function Checkout() {
 
                 {comprobante.pendientes?.length > 0 && (
                   <Alert variant="warning" className="small">
-                    Algunos productos no se procesaron y siguen en tu carro: {comprobante.pendientes.join(' | ')}
+                    Algunos productos no se procesaron y siguen en tu carro:{' '}
+                    {comprobante.pendientes.join(' | ')}
                   </Alert>
                 )}
                 <h6 className="fw-bold mb-3">Detalle del Comprobante</h6>
@@ -253,20 +353,60 @@ function Checkout() {
                   </Col>
 
                   <Col xs={12} sm={6}>
-                    <Form.Group controlId="checkCustomerId">
+                    <Form.Group controlId="checkCustomerSelect">
                       <Form.Label className="small fw-semibold">
-                        ID Cliente Oracle <span className="text-danger">*</span>
+                        Perfil de Facturación (Oracle) <span className="text-danger">*</span>
                       </Form.Label>
-                      <Form.Control
-                        type="text"
-                        value={customerId}
-                        onChange={(e) => setCustomerId(e.target.value)}
-                        placeholder="Ej: 1" inputMode="numeric"
-                        required
-                      />
-                      <Form.Text className="text-muted">
-                        Ingresa el ID numérico del cliente registrado en Oracle DB (ej: 1 al 5 para clientes de prueba).
-                      </Form.Text>
+                      {fuenteClientes === 'vinculado' ? (
+                        <>
+                          <Form.Control
+                            type="text"
+                            value={
+                              clienteSeleccionado
+                                ? formatearClienteOption(clienteSeleccionado)
+                                : `${usuario?.username} (Cliente #${customerId})`
+                            }
+                            disabled
+                            readOnly
+                          />
+                          <Form.Text className="text-muted">
+                            Cliente vinculado automáticamente a tu cuenta autenticada.
+                          </Form.Text>
+                        </>
+                      ) : (
+                        <>
+                          <Form.Select
+                            value={customerId}
+                            onChange={(e) => {
+                              const nextId = e.target.value
+                              setCustomerId(nextId)
+                              const found = clientesDisponibles.find(
+                                (c) => String(c.id) === nextId
+                              )
+                              if (found?.commune) {
+                                setDireccion(
+                                  `${found.commune}, ${found.region || 'Valparaíso'}`
+                                )
+                              }
+                            }}
+                            disabled={cargandoClientes}
+                            required
+                          >
+                            {clientesDisponibles.map((cliente) => (
+                              <option key={cliente.id} value={String(cliente.id)}>
+                                {formatearClienteOption(cliente)}
+                              </option>
+                            ))}
+                          </Form.Select>
+                          <Form.Text className="text-muted">
+                            {cargandoClientes
+                              ? 'Cargando clientes registrados en Oracle...'
+                              : fuenteClientes === 'oracle'
+                                ? 'Selecciona el cliente registrado en Oracle para emitir la boleta.'
+                                : 'Selecciona un perfil de cliente Oracle habilitado para facturación.'}
+                          </Form.Text>
+                        </>
+                      )}
                     </Form.Group>
                   </Col>
 
@@ -275,7 +415,8 @@ function Checkout() {
                       <Form.Label className="small fw-semibold">Dirección de Despacho</Form.Label>
                       <Form.Control
                         type="text"
-                        defaultValue="Av. Libertad 1234, Viña del Mar, Valparaíso"
+                        value={direccion}
+                        onChange={(e) => setDireccion(e.target.value)}
                       />
                     </Form.Group>
                   </Col>
@@ -298,7 +439,7 @@ function Checkout() {
                     variant="success"
                     size="lg"
                     className="w-100"
-                    disabled={loading}
+                    disabled={loading || cargandoClientes}
                   >
                     {loading ? (
                       <>
