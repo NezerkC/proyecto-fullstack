@@ -54,5 +54,8 @@ jobs:
       - name: Run oxlint
         run: npm run lint
 
+      - name: Run unit tests (Vitest)
+        run: npm run test:run
+
       - name: Build production bundle
         run: npm run build
