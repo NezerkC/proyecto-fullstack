@@ -1,17 +1,26 @@
 import { useState } from 'react'
 import { Alert, Badge, Button, Card, Col, Form, Row, Spinner } from 'react-bootstrap'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
 function Login() {
-  const { login, isAuthenticated, usuario, logout } = useAuth()
+  const {
+    login,
+    isAuthenticated,
+    usuario,
+    logout,
+    sessionExpired,
+    clearSessionExpired,
+  } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
-  const [username, setUsername] = useState('admin')
-  const [password, setPassword] = useState('admin123')
+  const registeredUsername = location.state?.registeredUsername || ''
+  const [username, setUsername] = useState(registeredUsername || 'admin')
+  const [password, setPassword] = useState(registeredUsername ? '' : 'admin123')
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [registroExitoso, setRegistroExitoso] = useState(Boolean(registeredUsername))
 
   const from = location.state?.from?.pathname || '/'
 
@@ -19,6 +28,7 @@ function Login() {
     if (e) e.preventDefault()
     setLoading(true)
     setErrorMsg('')
+    clearSessionExpired()
     try {
       const res = await login(username, password)
       const roles = res.user?.roles || []
@@ -43,6 +53,7 @@ function Login() {
     setPassword(pass)
     setLoading(true)
     setErrorMsg('')
+    clearSessionExpired()
     login(user, pass)
       .then((res) => {
         const roles = res.user?.roles || []
@@ -75,7 +86,7 @@ function Login() {
             <Button variant="primary" onClick={() => navigate('/')}>
               Ir a la Tienda
             </Button>
-            <Button variant="outline-danger" onClick={logout}>
+            <Button variant="outline-danger" onClick={() => logout()}>
               Cerrar Sesión
             </Button>
           </div>
@@ -102,6 +113,22 @@ function Login() {
                   Ingresa con tu cuenta o selecciona un rol de demostración.
                 </p>
               </div>
+
+              {sessionExpired && (
+                <Alert variant="warning" dismissible onClose={clearSessionExpired}>
+                  Tu sesión expiró o dejó de ser válida. Por favor inicia sesión nuevamente.
+                </Alert>
+              )}
+
+              {registroExitoso && (
+                <Alert
+                  variant="success"
+                  dismissible
+                  onClose={() => setRegistroExitoso(false)}
+                >
+                  Cuenta registrada correctamente. Inicia sesión con tus credenciales.
+                </Alert>
+              )}
 
               {errorMsg && (
                 <Alert variant="danger" dismissible onClose={() => setErrorMsg('')}>
@@ -189,6 +216,13 @@ function Login() {
                   )}
                 </Button>
               </Form>
+
+              <div className="text-center mt-4 pt-3 border-top small">
+                <span className="text-muted">¿No tienes cuenta? </span>
+                <Link to="/registro" className="fw-semibold text-decoration-underline">
+                  Regístrate aquí
+                </Link>
+              </div>
             </Card.Body>
           </Card>
         </Col>

@@ -7,17 +7,19 @@ import {
   OBJETOS_CREADOS_POR_PROGRAMADOR,
   obtenerCatalogoActivo,
 } from '../data/productos'
-import { obtenerCatalogoPublico } from '../services/api'
+import { normalizarProducto, obtenerCatalogoPublico } from '../services/api'
 
 const CODIGOS_DESTACADOS = ['GA001', 'GE001', 'BA001', 'BT001', 'TC001', 'MI001']
 
 function Home() {
-  const [catalogo, setCatalogo] = useState(() => obtenerCatalogoActivo())
+  const [catalogo, setCatalogo] = useState(() =>
+    obtenerCatalogoActivo().map(normalizarProducto)
+  )
   const { addToCart } = useCart()
 
   useEffect(() => {
     let montado = true
-    obtenerCatalogoPublico()
+    obtenerCatalogoPublico({ estado: 'ACTIVO' })
       .then((res) => {
         if (montado && res?.items && res.items.length > 0) {
           setCatalogo(res.items)
@@ -210,8 +212,11 @@ function Home() {
           <strong>@profesor.duoc.cl</strong> y accede a calibraciones gratuitas y
           precios especiales en accesorios y cuerdas durante todo el semestre académico.
         </p>
-        <div>
-          <Link to="/login" className="btn btn-primary">
+        <div className="d-flex flex-wrap gap-2">
+          <Link to="/registro" className="btn btn-primary">
+            Crear Cuenta
+          </Link>
+          <Link to="/login" className="btn btn-secondary">
             Ingresar a mi Cuenta
           </Link>
         </div>
