@@ -22,6 +22,7 @@ import cl.duoc.sonidovivo.application.port.in.DashboardUseCase.BatchPriceAdjustm
 import cl.duoc.sonidovivo.application.port.in.DashboardUseCase.BatchPriceAdjustmentResult;
 import cl.duoc.sonidovivo.application.port.in.OracleIntegrationUseCase;
 import cl.duoc.sonidovivo.application.port.in.ProductUseCase;
+import cl.duoc.sonidovivo.application.port.in.ReceiptQueryUseCase;
 import cl.duoc.sonidovivo.application.port.in.ProductUseCase.CreateProductCommand;
 import cl.duoc.sonidovivo.domain.exception.CustomerNotFoundException;
 import cl.duoc.sonidovivo.domain.exception.DuplicateProductCodeException;
@@ -91,6 +92,8 @@ class AdminApiWebTest {
     private DashboardUseCase dashboardUseCase;
     @MockitoBean
     private OracleIntegrationUseCase oracleIntegrationUseCase;
+    @MockitoBean
+    private ReceiptQueryUseCase receiptQueryUseCase;
 
     // ---------------------------------------------------------------- helpers
 

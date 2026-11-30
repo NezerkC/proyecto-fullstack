@@ -58,6 +58,7 @@ services:
       VENDEDOR_PASSWORD: ${VENDEDOR_PASSWORD:-vendedor123}
       CLIENTE_USERNAME: ${CLIENTE_USERNAME:-usuario}
       CLIENTE_PASSWORD: ${CLIENTE_PASSWORD:-usuario123}
+      CLIENTE_CUSTOMER_ID: ${CLIENTE_CUSTOMER_ID:-1}
       MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017/sonido_vivo_nosql}
       ORACLE_URL: ${ORACLE_URL:-jdbc:oracle:thin:@oracle-db:1521/FREEPDB1}
       ORACLE_USER: ${ORACLE_USER:-sonido_vivo}
