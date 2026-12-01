@@ -237,3 +237,31 @@ components:
       scheme: bearer
       bearerFormat: JWT
 ```
+
+---
+
+## Boletas (consulta)
+
+| Método | Ruta | Parámetros | Acceso |
+| :--- | :--- | :--- | :--- |
+| GET | `/api/v1/boletas` | `page` (0), `size` (20, máx. 100), `estado` (`PENDIENTE`, `LIQUIDADA`, `ANULADA`) | ADMIN y VENDEDOR: todas. CLIENTE: solo las propias |
+| GET | `/api/v1/boletas/{id}` | `id` = `ID_VENTA` que entrega el listado (no el número de boleta) | ADMIN y VENDEDOR: cualquiera. CLIENTE: solo las propias |
+
+El listado devuelve un arreglo, las boletas más nuevas primero:
+
+```json
+[{"id": 1001, "receiptNumber": 5001, "reference": "BOL-5001", "issuedAt": "2026-11-30T10:15:00",
+  "status": "PENDIENTE", "customerId": "1", "customerRut": "15.482.913-4",
+  "customerName": "Carlos Valenzuela Pinto", "subtotalClp": 849990, "discountClp": 0, "totalClp": 849990}]
+```
+
+El detalle devuelve los mismos campos más `lines`:
+`[{"productCode": "G-FND-STRAT-01", "quantity": 1, "unitPriceClp": 849990, "lineTotalClp": 849990}]`.
+
+Errores: `400` parámetros inválidos, `401` sin token, `403` boleta de otro cliente, `404` no existe.
+
+**Cuenta de cliente:** mientras no exista la tabla `USUARIO`, la cuenta `CLIENTE_USERNAME` se vincula con el
+cliente Oracle `CLIENTE_CUSTOMER_ID` (por defecto `1`). Una cuenta sin cliente vinculado ve la lista vacía.
+
+**Descuento:** `discountClp` viene de `VENTA.DESCUENTO`, que hoy queda en 0. El descuento se calcula al liquidar y
+se guarda en `LIQUIDACION_CLIENTE`, por cliente y no por boleta.

@@ -4,14 +4,18 @@ import cl.duoc.sonidovivo.application.port.in.CustomerUseCase;
 import cl.duoc.sonidovivo.application.port.in.DashboardUseCase;
 import cl.duoc.sonidovivo.application.port.in.OracleIntegrationUseCase;
 import cl.duoc.sonidovivo.application.port.in.ProductUseCase;
+import cl.duoc.sonidovivo.application.port.in.ReceiptQueryUseCase;
 import cl.duoc.sonidovivo.application.service.CustomerService;
 import cl.duoc.sonidovivo.application.service.DashboardService;
 import cl.duoc.sonidovivo.application.service.OracleIntegrationService;
 import cl.duoc.sonidovivo.application.service.ProductService;
+import cl.duoc.sonidovivo.application.service.ReceiptService;
+import cl.duoc.sonidovivo.domain.port.out.CustomerAccountPort;
 import cl.duoc.sonidovivo.domain.port.out.CustomerRepositoryPort;
 import cl.duoc.sonidovivo.domain.port.out.DashboardMetricsPort;
 import cl.duoc.sonidovivo.domain.port.out.OracleSalesPort;
 import cl.duoc.sonidovivo.domain.port.out.ProductRepositoryPort;
+import cl.duoc.sonidovivo.domain.port.out.ReceiptQueryPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -50,5 +54,13 @@ public class BeanConfig {
                 productRepositoryPort,
                 customerRepositoryPort
         );
+    }
+
+    @Bean
+    public ReceiptQueryUseCase receiptQueryUseCase(
+            ReceiptQueryPort receiptQueryPort,
+            CustomerAccountPort customerAccountPort
+    ) {
+        return new ReceiptService(receiptQueryPort, customerAccountPort);
     }
 }

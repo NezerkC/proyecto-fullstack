@@ -141,6 +141,10 @@ public class SecurityConfig {
                         // Store endpoints accessible by CLIENTE, VENDEDOR, ADMIN
                         .requestMatchers("/api/v1/store/**").hasAnyRole("CLIENTE", "VENDEDOR", "ADMIN")
 
+                        // Receipts: every role may read; ownership for CLIENTE is enforced in ReceiptService
+                        .requestMatchers(HttpMethod.GET, "/api/v1/boletas", "/api/v1/boletas/**")
+                                .hasAnyRole("CLIENTE", "VENDEDOR", "ADMIN")
+
                         // Product read & stock adjustment: ADMIN or VENDEDOR
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/products", "/api/v1/admin/products/**").hasAnyRole("ADMIN", "VENDEDOR")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/products/*/stock").hasAnyRole("ADMIN", "VENDEDOR")

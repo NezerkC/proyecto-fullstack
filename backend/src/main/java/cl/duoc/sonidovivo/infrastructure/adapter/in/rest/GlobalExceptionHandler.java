@@ -6,6 +6,8 @@ import cl.duoc.sonidovivo.domain.exception.InsufficientStockException;
 import cl.duoc.sonidovivo.domain.exception.InvalidDomainDataException;
 import cl.duoc.sonidovivo.domain.exception.InvalidPriceMarginException;
 import cl.duoc.sonidovivo.domain.exception.ProductNotFoundException;
+import cl.duoc.sonidovivo.domain.exception.ReceiptAccessDeniedException;
+import cl.duoc.sonidovivo.domain.exception.ReceiptNotFoundException;
 import cl.duoc.sonidovivo.infrastructure.adapter.in.rest.dto.ErrorResponseDTO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
@@ -172,7 +174,19 @@ public class GlobalExceptionHandler {
         );
     }
 
-    @ExceptionHandler({ProductNotFoundException.class, CustomerNotFoundException.class})
+    @ExceptionHandler(ReceiptAccessDeniedException.class)
+    public ResponseEntity<ErrorResponseDTO> handleForeignReceipt(
+            ReceiptAccessDeniedException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(HttpStatus.FORBIDDEN, ex.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler({
+        ProductNotFoundException.class,
+        CustomerNotFoundException.class,
+        ReceiptNotFoundException.class
+    })
     public ResponseEntity<ErrorResponseDTO> handleNotFound(
             RuntimeException ex,
             HttpServletRequest request
