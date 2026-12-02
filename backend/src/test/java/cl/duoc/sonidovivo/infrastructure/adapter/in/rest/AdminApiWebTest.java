@@ -22,12 +22,15 @@ import cl.duoc.sonidovivo.application.port.in.DashboardUseCase.BatchPriceAdjustm
 import cl.duoc.sonidovivo.application.port.in.DashboardUseCase.BatchPriceAdjustmentResult;
 import cl.duoc.sonidovivo.application.port.in.OracleIntegrationUseCase;
 import cl.duoc.sonidovivo.application.port.in.ProductUseCase;
-import cl.duoc.sonidovivo.application.port.in.ReceiptQueryUseCase;
 import cl.duoc.sonidovivo.application.port.in.ProductUseCase.CreateProductCommand;
+import cl.duoc.sonidovivo.application.port.in.ReceiptQueryUseCase;
+import cl.duoc.sonidovivo.application.port.in.UserManagementUseCase;
 import cl.duoc.sonidovivo.domain.exception.CustomerNotFoundException;
 import cl.duoc.sonidovivo.domain.exception.DuplicateProductCodeException;
+import cl.duoc.sonidovivo.domain.exception.DuplicateUserException;
 import cl.duoc.sonidovivo.domain.exception.InsufficientStockException;
 import cl.duoc.sonidovivo.domain.exception.ProductNotFoundException;
+import cl.duoc.sonidovivo.domain.exception.UserNotFoundException;
 import cl.duoc.sonidovivo.domain.model.Category;
 import cl.duoc.sonidovivo.domain.model.CategoryMetric;
 import cl.duoc.sonidovivo.domain.model.Customer;
@@ -42,6 +45,8 @@ import cl.duoc.sonidovivo.domain.model.Review;
 import cl.duoc.sonidovivo.domain.model.SaleCommand;
 import cl.duoc.sonidovivo.domain.model.SaleResult;
 import cl.duoc.sonidovivo.domain.model.StockQuantity;
+import cl.duoc.sonidovivo.domain.model.UserAccount;
+import cl.duoc.sonidovivo.domain.model.UserRole;
 import cl.duoc.sonidovivo.infrastructure.config.CorsConfig;
 import cl.duoc.sonidovivo.infrastructure.config.JwtAuthenticationFilter;
 import cl.duoc.sonidovivo.infrastructure.config.JwtService;
@@ -94,6 +99,8 @@ class AdminApiWebTest {
     private OracleIntegrationUseCase oracleIntegrationUseCase;
     @MockitoBean
     private ReceiptQueryUseCase receiptQueryUseCase;
+    @MockitoBean
+    private UserManagementUseCase userManagementUseCase;
 
     // ---------------------------------------------------------------- helpers
 
@@ -129,6 +136,18 @@ class AdminApiWebTest {
         return Customer.reconstitute(
                 "7", "12.345.678-5", "Ana", "Perez",
                 EmailAddress.of("ana@correo.cl"), "+56911112222", "Santiago", "Metropolitana"
+        );
+    }
+
+    private static UserAccount sampleUser(Long id, String username, UserRole role, boolean active) {
+        return UserAccount.reconstitute(
+                id,
+                username,
+                "$2a$10$hashshouldneverbeleaked",
+                role,
+                EmailAddress.of(username + "@sonidovivo.cl"),
+                role == UserRole.CLIENTE ? "1" : null,
+                active
         );
     }
 
@@ -926,5 +945,119 @@ class AdminApiWebTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value("Unsupported export format: xml. Supported formats: csv, pdf, json"));
+    }
+
+    // ============================================================ EA3-BE-01: Register & Admin Users CRUD
+
+    @Test
+    void publicRegisterCreatesClienteAccountAndReturnsJwt() throws Exception {
+        UserAccount created = sampleUser(4L, "musico", UserRole.CLIENTE, true);
+        when(userManagementUseCase.registerCustomerUser(any())).thenReturn(created);
+
+        mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"musico\",\"email\":\"musico@sonidovivo.cl\",\"password\":\"secreto123\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.username").value("musico"))
+                .andExpect(jsonPath("$.roles[0]").value("ROLE_CLIENTE"));
+    }
+
+    @Test
+    void publicRegisterValidationAndDuplicateHandling() throws Exception {
+        mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"x\",\"email\":\"bad-email\",\"password\":\"123\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.username").exists())
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.fieldErrors.password").exists());
+
+        when(userManagementUseCase.registerCustomerUser(any()))
+                .thenThrow(new DuplicateUserException("Username already exists: musico"));
+
+        mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"musico\",\"email\":\"musico@sonidovivo.cl\",\"password\":\"secreto123\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void adminUsersCrudWorksAndNeverExposesPasswordHashes() throws Exception {
+        UserAccount adminUser = sampleUser(1L, "admin", UserRole.ADMIN, true);
+        UserAccount newVendor = sampleUser(4L, "vend2", UserRole.VENDEDOR, true);
+        UserAccount updatedVendor = sampleUser(4L, "vend2", UserRole.ADMIN, false);
+
+        when(userManagementUseCase.listUsers()).thenReturn(List.of(adminUser, newVendor));
+        when(userManagementUseCase.getUserById(4L)).thenReturn(newVendor);
+        when(userManagementUseCase.getUserById(99L))
+                .thenThrow(new UserNotFoundException("User not found with id: 99"));
+        when(userManagementUseCase.createUser(any())).thenReturn(newVendor);
+        when(userManagementUseCase.updateUser(eq(4L), any())).thenReturn(updatedVendor);
+        when(userManagementUseCase.changeActiveStatus(4L, false)).thenReturn(updatedVendor);
+
+        mvc.perform(get("/api/v1/admin/users").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].username").value("admin"))
+                .andExpect(jsonPath("$[0].password").doesNotExist())
+                .andExpect(jsonPath("$[1].role").value("ROLE_VENDEDOR"));
+
+        mvc.perform(get("/api/v1/admin/users/4").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("vend2"));
+
+        mvc.perform(get("/api/v1/admin/users/99").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(post("/api/v1/admin/users")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"vend2","email":"vend2@sonidovivo.cl","password":"clave123","role":"ROLE_VENDEDOR"}"""))
+                .andExpect(status().isCreated())
+                .andExpect(header().string(HttpHeaders.LOCATION, "/api/v1/admin/users/4"))
+                .andExpect(jsonPath("$.role").value("ROLE_VENDEDOR"))
+                .andExpect(jsonPath("$.password").doesNotExist());
+
+        mvc.perform(put("/api/v1/admin/users/4")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"ROLE_ADMIN\",\"email\":\"vend2@sonidovivo.cl\",\"activo\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ROLE_ADMIN"))
+                .andExpect(jsonPath("$.activo").value(false));
+
+        mvc.perform(patch("/api/v1/admin/users/4/status")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activo\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activo").value(false));
+
+        mvc.perform(delete("/api/v1/admin/users/4").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isNoContent());
+        verify(userManagementUseCase).deactivateUser(4L);
+    }
+
+    @Test
+    void nonAdminCannotAccessAdminUsersEndpoints() throws Exception {
+        for (String token : List.of(vendedorToken(), clienteToken())) {
+            mvc.perform(get("/api/v1/admin/users")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isForbidden());
+
+            mvc.perform(post("/api/v1/admin/users")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"username":"vend2","email":"vend2@sonidovivo.cl","password":"clave123","role":"VENDEDOR"}"""))
+                    .andExpect(status().isForbidden());
+
+            mvc.perform(delete("/api/v1/admin/users/4")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
     }
 }

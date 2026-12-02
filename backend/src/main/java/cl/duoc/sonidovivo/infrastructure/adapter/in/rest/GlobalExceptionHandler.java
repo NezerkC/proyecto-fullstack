@@ -2,12 +2,14 @@ package cl.duoc.sonidovivo.infrastructure.adapter.in.rest;
 
 import cl.duoc.sonidovivo.domain.exception.CustomerNotFoundException;
 import cl.duoc.sonidovivo.domain.exception.DuplicateProductCodeException;
+import cl.duoc.sonidovivo.domain.exception.DuplicateUserException;
 import cl.duoc.sonidovivo.domain.exception.InsufficientStockException;
 import cl.duoc.sonidovivo.domain.exception.InvalidDomainDataException;
 import cl.duoc.sonidovivo.domain.exception.InvalidPriceMarginException;
 import cl.duoc.sonidovivo.domain.exception.ProductNotFoundException;
 import cl.duoc.sonidovivo.domain.exception.ReceiptAccessDeniedException;
 import cl.duoc.sonidovivo.domain.exception.ReceiptNotFoundException;
+import cl.duoc.sonidovivo.domain.exception.UserNotFoundException;
 import cl.duoc.sonidovivo.infrastructure.adapter.in.rest.dto.ErrorResponseDTO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
@@ -185,7 +187,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
         ProductNotFoundException.class,
         CustomerNotFoundException.class,
-        ReceiptNotFoundException.class
+        ReceiptNotFoundException.class,
+        UserNotFoundException.class
     })
     public ResponseEntity<ErrorResponseDTO> handleNotFound(
             RuntimeException ex,
@@ -196,6 +199,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({
         DuplicateProductCodeException.class,
+        DuplicateUserException.class,
         InsufficientStockException.class,
         DuplicateKeyException.class,
         DataIntegrityViolationException.class

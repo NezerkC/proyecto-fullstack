@@ -1,6 +1,8 @@
 package cl.duoc.sonidovivo.infrastructure.config;
 
+import cl.duoc.sonidovivo.domain.port.out.UserRepositoryPort;
 import cl.duoc.sonidovivo.infrastructure.adapter.in.rest.dto.ErrorResponseDTO;
+import cl.duoc.sonidovivo.infrastructure.adapter.out.security.OracleUserDetailsService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -8,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -49,6 +53,13 @@ public class SecurityConfig {
     }
 
     @Bean
+    @ConditionalOnBean(UserRepositoryPort.class)
+    public UserDetailsService oracleUserDetailsService(UserRepositoryPort userRepositoryPort) {
+        return new OracleUserDetailsService(userRepositoryPort);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(UserDetailsService.class)
     public UserDetailsService userDetailsService(
             PasswordEncoder passwordEncoder,
             @Value("${app.security.admin-username:${ADMIN_USERNAME:admin}}") String adminUsername,
@@ -164,6 +175,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/admin/products/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/products/*/status").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/admin/customers/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/users", "/api/v1/admin/users/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/dashboard/metrics").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/dashboard/export").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/operations/price-adjustment").hasRole("ADMIN")
