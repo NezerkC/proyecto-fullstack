@@ -563,6 +563,76 @@ export async function calcularDescuento(customerId, grossAmountClp) {
 }
 
 /**
+ * Listar boletas (GET /boletas). ADMIN y VENDEDOR ven todas; CLIENTE solo las propias.
+ * estado: 'PENDIENTE' | 'LIQUIDADA' | 'ANULADA' (opcional). Devuelve un arreglo, más nuevas primero.
+ */
+export async function obtenerBoletas({ page = 0, size = 20, estado } = {}) {
+  const query = new URLSearchParams({ page, size })
+  if (estado) query.set('estado', estado)
+  const response = await apiClient(`/boletas?${query.toString()}`)
+  return Array.isArray(response) ? response : []
+}
+
+/**
+ * Detalle de una boleta con sus líneas (GET /boletas/{id}). El id es ID_VENTA del listado.
+ */
+export async function obtenerBoletaDetalle(id) {
+  return apiClient(`/boletas/${encodeURIComponent(id)}`)
+}
+
+/**
+ * Listar cuentas de usuario persistidas en Oracle (GET /admin/users). Solo ADMIN.
+ */
+export async function obtenerUsuarios() {
+  const response = await apiClient('/admin/users')
+  return Array.isArray(response) ? response : []
+}
+
+/**
+ * Crear cuenta de usuario (POST /admin/users). role: ADMIN | VENDEDOR | CLIENTE.
+ */
+export async function crearUsuarioAdmin({ username, email, password, role, clienteId }) {
+  return apiClient('/admin/users', {
+    method: 'POST',
+    body: JSON.stringify({
+      username: String(username || '').trim(),
+      email: String(email || '').trim(),
+      password,
+      role,
+      clienteId: String(clienteId || '').trim() || null,
+      activo: true,
+    }),
+  })
+}
+
+/**
+ * Actualizar rol, correo, cliente vinculado o clave de una cuenta (PUT /admin/users/{id}).
+ * La clave vacía no se envía para conservar la actual.
+ */
+export async function actualizarUsuarioAdmin(id, { role, email, password, clienteId }) {
+  const body = {
+    role,
+    email: String(email || '').trim(),
+    clienteId: String(clienteId || '').trim() || null,
+  }
+  if (password) body.password = password
+  return apiClient(`/admin/users/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
+}
+
+/**
+ * Activar o desactivar una cuenta (PATCH /admin/users/{id}/status).
+ */
+export async function cambiarEstadoUsuario(id, activo) {
+  return apiClient(`/admin/users/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ activo: Boolean(activo) }),
+  })
+}
+
+/**
  * Descargar reporte de métricas en formato CSV, PDF o JSON (GET /admin/dashboard/export)
  */
 export async function descargarReporteMetricas(format = 'csv') {
