@@ -14,7 +14,8 @@ Esta guía está pensada para clonar, levantar y evaluar todo el ecosistema paso
 4. [Paso 4: Verificar directamente Oracle PL/SQL y MongoDB](#paso-4-verificar-directamente-oracle-plsql-y-mongodb)
 5. [Paso 5: Ejecutar pruebas automatizadas (opcional, fuera de Docker)](#paso-5-ejecutar-pruebas-automatizadas-opcional-fuera-de-docker)
 6. [Paso 6: Apagado, reinicio limpio y solución de problemas](#paso-6-apagado-reinicio-limpio-y-solución-de-problemas)
-7. [Arquitectura resumida y documentación técnica](#arquitectura-resumida-y-documentación-técnica)
+7. [Entregas Docker: versión oficial y versión servidor (CD)](#entregas-docker-versión-oficial-y-versión-servidor-cd)
+8. [Arquitectura resumida y documentación técnica](#arquitectura-resumida-y-documentación-técnica)
 
 ---
 
@@ -278,6 +279,47 @@ Para salir de `mongosh` escribe `exit`.
 | `sonidovivo-oracle` muere o marca `unhealthy` enseguida | Docker tiene menos de 5 GB de RAM asignados | Subir memoria de Docker Desktop a >= 6 GB y ejecutar `docker compose up -d`. |
 | Error de puerto en uso al iniciar (`5173`, `8080`, `1521`, `27017`) | Otro servicio local (Oracle, Mongo o Vite previo) ocupa el puerto | Detener el servicio en conflicto o ajustar `BACKEND_HOST_PORT` en `.env`. |
 | Quiero repetir la evaluación con bases limpias | Hay ventas/liquidaciones previas guardadas en volúmenes | Ejecutar `docker compose down -v` y luego `docker compose up -d --build`. |
+
+---
+
+## Entregas Docker: versión oficial y versión servidor (CD)
+
+Este repositorio mantiene **dos** formas de ejecutar el sistema. **La versión oficial es la que se usa para la evaluación**; la del servidor es un extra que no forma parte de la rúbrica.
+
+| | **Oficial (evaluación, local)** | **Extra oficial (servidor)** |
+| :--- | :--- | :--- |
+| Archivo | [`docker-compose.yml`](docker-compose.yml) | [`deploy/docker-compose.proxmox.yml`](deploy/docker-compose.proxmox.yml) |
+| Servicios | MongoDB 7.0, Oracle 23ai, backend y frontend | Solo backend y frontend |
+| Imágenes | Se construyen desde el código fuente (`build`) | Imágenes ya construidas en GHCR (`ghcr.io/nezerkc/sonidovivo-backend` y `sonidovivo-frontend`) |
+| Bases de datos | Contenedores propios del compose | Oracle 23ai y MongoDB compartidos de CT100 (`192.168.3.150`), sin duplicarlos |
+| Secretos | Valores por defecto de desarrollo | Obligatorios por variable de entorno (`${VAR:?}`), sin valores por defecto |
+| Red | `sonidovivo-net` | `dokploy-network` (externa) con Traefik |
+| Puertos | Frontend `5173`, backend `8080` | Frontend `5173`, backend `8085` |
+| Acceso | `http://localhost:5173` | `https://sonidovivo.nzrkc.com` |
+| Cómo ejecutar | `docker compose up -d --build` (ver Paso 2) | Lo despliega el pipeline de CD vía Dokploy (no se levanta a mano) |
+
+### Despliegue al servidor (CD)
+
+El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`Monorepo CI/CD`) ejecuta en cada push a `main`:
+
+1. `Backend Maven Tests` y `Frontend Lint and Build`.
+2. `Publish Backend/Frontend Image (GHCR)`: construye y publica las imágenes con tags `latest` y el SHA del commit.
+3. `Deploy to Proxmox CT100 (Dokploy)`: llama al webhook de Dokploy y luego ejecuta un smoke test sobre `/api/v1/public/products`.
+
+Configuración requerida en GitHub (solo nombres, nunca valores en el repositorio):
+
+- Secret `DOKPLOY_DEPLOY_WEBHOOK_URL`. Si no existe, el deploy remoto se omite.
+- Variable opcional `SONIDOVIVO_SMOKE_URL` (por defecto `https://sonidovivo.nzrkc.com/api/v1/public/products`).
+- Variables de entorno del compose del servidor definidas en Dokploy: `ADMIN_PASSWORD`, `VENDEDOR_PASSWORD`, `CLIENTE_PASSWORD`, `MONGO_URI`, `ORACLE_PASS` y `JWT_SECRET`.
+
+Checklist para verificar que el CD llegó al servidor:
+
+- [ ] La última corrida de `Monorepo CI/CD` en `main` está en verde (incluye `Deploy to Proxmox CT100 (Dokploy)`).
+- [ ] En CT100, `sonidovivo-backend` figura `healthy` y `sonidovivo-frontend` figura `Up` con la imagen `:latest` recién publicada (`ssh -n root@192.168.3.3 "pct exec 100 -- docker ps"`).
+- [ ] `https://sonidovivo.nzrkc.com/`, `/api/v1/public/products` y `/api/v2/productos` responden `200`.
+- [ ] Swagger UI y OpenAPI del backend están en `http://192.168.3.150:8085/swagger-ui.html` y `/v3/api-docs`. El dominio público no los expone, porque el nginx del frontend solo hace proxy de `/api/`.
+
+Más detalle de las bases compartidas en [`backend/docs/DEPLOYMENT_ORACLE_MONGO_CT100.md`](backend/docs/DEPLOYMENT_ORACLE_MONGO_CT100.md).
 
 ---
 
