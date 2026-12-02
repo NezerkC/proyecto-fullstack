@@ -89,12 +89,31 @@ public class MongoProductRepositoryAdapter implements ProductRepositoryPort {
 
     @Override
     public List<Product> findAllPaged(int page, int size, Category category, ProductStatus status) {
-        Query query = new Query();
+        return findCatalogPaged(page, size, category, status, null);
+    }
+
+    @Override
+    public List<Product> findCatalogPaged(
+            int page,
+            int size,
+            Category category,
+            ProductStatus status,
+            String queryText
+    ) {
+        List<Criteria> criteriaList = new ArrayList<>();
         if (category != null) {
-            query.addCriteria(Criteria.where(FIELD_CATEGORY).is(category.getDisplayName()));
+            criteriaList.add(Criteria.where(FIELD_CATEGORY).is(category.getDisplayName()));
         }
         if (status != null) {
-            query.addCriteria(Criteria.where(FIELD_STATUS).is(status.name()));
+            criteriaList.add(Criteria.where(FIELD_STATUS).is(status.name()));
+        }
+        if (queryText != null && !queryText.isBlank()) {
+            criteriaList.add(buildTextCriteria(queryText));
+        }
+
+        Query query = new Query();
+        if (!criteriaList.isEmpty()) {
+            query.addCriteria(new Criteria().andOperator(criteriaList.toArray(Criteria[]::new)));
         }
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, size);
@@ -112,12 +131,7 @@ public class MongoProductRepositoryAdapter implements ProductRepositoryPort {
             criteriaList.add(Criteria.where(FIELD_CATEGORY).is(category.getDisplayName()));
         }
         if (queryText != null && !queryText.isBlank()) {
-            String escaped = Pattern.quote(queryText.trim());
-            criteriaList.add(new Criteria().orOperator(
-                    Criteria.where(FIELD_NAME).regex(escaped, "i"),
-                    Criteria.where(FIELD_CODE).regex(escaped, "i"),
-                    Criteria.where(FIELD_TAGS).regex(escaped, "i")
-            ));
+            criteriaList.add(buildTextCriteria(queryText));
         }
         if (specificationFilters != null && !specificationFilters.isEmpty()) {
             for (Map.Entry<String, Object> entry : specificationFilters.entrySet()) {
@@ -303,6 +317,15 @@ public class MongoProductRepositoryAdapter implements ProductRepositoryPort {
 
         BulkWriteResult result = bulkOps.execute();
         return result.getModifiedCount();
+    }
+
+    private static Criteria buildTextCriteria(String queryText) {
+        String escaped = Pattern.quote(queryText.trim());
+        return new Criteria().orOperator(
+                Criteria.where(FIELD_NAME).regex(escaped, "i"),
+                Criteria.where(FIELD_CODE).regex(escaped, "i"),
+                Criteria.where(FIELD_TAGS).regex(escaped, "i")
+        );
     }
 
     private MongoProductDocument toDocument(Product product) {

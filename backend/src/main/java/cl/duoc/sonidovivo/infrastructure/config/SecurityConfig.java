@@ -135,39 +135,29 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/products", "/api/v1/public/products/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v2/productos", "/api/v2/productos/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 
-                        // Store endpoints accessible by CLIENTE, VENDEDOR, ADMIN
-                        .requestMatchers("/api/v1/store/**").hasAnyRole("CLIENTE", "VENDEDOR", "ADMIN")
+                        // Store endpoints: CLIENTE and ADMIN only (VENDEDOR is strictly read-only in EA3)
+                        .requestMatchers("/api/v1/store/**").hasAnyRole("CLIENTE", "ADMIN")
 
                         // Receipts: every role may read; ownership for CLIENTE is enforced in ReceiptService
                         .requestMatchers(HttpMethod.GET, "/api/v1/boletas", "/api/v1/boletas/**")
                                 .hasAnyRole("CLIENTE", "VENDEDOR", "ADMIN")
 
-                        // Product read & stock adjustment: ADMIN or VENDEDOR
-                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/products", "/api/v1/admin/products/**").hasAnyRole("ADMIN", "VENDEDOR")
-                        .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/products/*/stock").hasAnyRole("ADMIN", "VENDEDOR")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/products/*/stock").hasAnyRole("ADMIN", "VENDEDOR")
+                        // Product read-only access for VENDEDOR and ADMIN
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/products", "/api/v1/admin/products/**")
+                                .hasAnyRole("ADMIN", "VENDEDOR")
 
-                        // Customer list, detail, and registration: ADMIN or VENDEDOR
-                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/customers", "/api/v1/admin/customers/**").hasAnyRole("ADMIN", "VENDEDOR")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/customers").hasAnyRole("ADMIN", "VENDEDOR")
-
-                        // Operations sales & discount: ADMIN or VENDEDOR
-                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/operations/sales").hasAnyRole("ADMIN", "VENDEDOR")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/operations/discount").hasAnyRole("ADMIN", "VENDEDOR")
-
-                        // Strictly ADMIN for write/delete/status on products, customer update, metrics, price adjustment, liquidations
+                        // Strictly ADMIN for all mutations, stock adjustments, customers, metrics, and operations
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/products", "/api/v1/admin/products/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/admin/products/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/admin/products/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/products/*/status").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/admin/customers/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/dashboard/metrics").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/dashboard/export").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/operations/price-adjustment").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/operations/liquidations").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/products/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/customers", "/api/v1/admin/customers/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/dashboard/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/operations/**").hasRole("ADMIN")
 
                         // Fallback admin rule
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
