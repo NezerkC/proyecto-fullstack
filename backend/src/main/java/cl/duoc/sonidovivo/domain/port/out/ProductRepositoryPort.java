@@ -27,6 +27,17 @@ public interface ProductRepositoryPort {
     List<Product> findAllPaged(int page, int size, Category category, ProductStatus status);
 
     /**
+     * Lists products with pagination, optional category, status, and text query across name, code, and tags.
+     */
+    List<Product> findCatalogPaged(
+            int page,
+            int size,
+            Category category,
+            ProductStatus status,
+            String query
+    );
+
+    /**
      * Searches products by optional text query, category, and dynamic specification attributes.
      */
     List<Product> search(String query, Category category, Map<String, Object> specificationFilters);

@@ -9,6 +9,7 @@
 WHENEVER SQLERROR EXIT SQL.SQLCODE
 SET DEFINE OFF
 SET SERVEROUTPUT ON
+SET SQLBLANKLINES ON
 
 ALTER SESSION SET CONTAINER = FREEPDB1;
 
@@ -95,18 +96,14 @@ CREATE TABLE IF NOT EXISTS usuario (
     email       VARCHAR2(254)  NOT NULL,
     cliente_id  NUMBER(6),
     activo      CHAR(1) DEFAULT 'S' NOT NULL,
-
     CONSTRAINT pk_usuario PRIMARY KEY (id),
     CONSTRAINT un_usuario_username UNIQUE (username),
     CONSTRAINT un_usuario_email UNIQUE (email),
-
     CONSTRAINT fk_usuario_cliente
         FOREIGN KEY (cliente_id)
         REFERENCES cliente (id_cliente),
-
     CONSTRAINT chk_usuario_role
         CHECK (role IN ('ADMIN', 'VENDEDOR', 'CLIENTE')),
-
     CONSTRAINT chk_usuario_activo
         CHECK (activo IN ('S', 'N'))
 );

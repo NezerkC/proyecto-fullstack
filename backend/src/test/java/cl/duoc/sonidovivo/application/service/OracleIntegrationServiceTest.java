@@ -515,6 +515,17 @@ class OracleIntegrationServiceTest {
         }
 
         @Override
+        public List<Product> findCatalogPaged(
+                int page,
+                int size,
+                Category category,
+                ProductStatus status,
+                String query
+        ) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<Product> search(String query, Category category, Map<String, Object> specificationFilters) {
             throw new UnsupportedOperationException();
         }

@@ -151,6 +151,31 @@ class ProductServiceTest {
     }
 
     @Test
+    @DisplayName("searchCatalogPaged validates pagination bounds and trims query")
+    void searchCatalogPagedValidationAndDelegation() {
+        Product expected = sampleProduct(500_000, 3);
+        when(productRepositoryPort.findCatalogPaged(0, 20, Category.CUERDAS, ProductStatus.ACTIVO, "strat"))
+                .thenReturn(List.of(expected));
+        when(productRepositoryPort.findCatalogPaged(0, 20, null, ProductStatus.ACTIVO, null))
+                .thenReturn(List.of(expected));
+
+        List<Product> filtered = productService.searchCatalogPaged(
+                0, 20, Category.CUERDAS, ProductStatus.ACTIVO, "  strat  ");
+        assertEquals(1, filtered.size());
+        verify(productRepositoryPort).findCatalogPaged(0, 20, Category.CUERDAS, ProductStatus.ACTIVO, "strat");
+
+        productService.searchCatalogPaged(0, 20, null, ProductStatus.ACTIVO, "   ");
+        verify(productRepositoryPort).findCatalogPaged(0, 20, null, ProductStatus.ACTIVO, null);
+
+        assertThrows(InvalidDomainDataException.class,
+                () -> productService.searchCatalogPaged(-1, 20, null, ProductStatus.ACTIVO, null));
+        assertThrows(InvalidDomainDataException.class,
+                () -> productService.searchCatalogPaged(0, 0, null, ProductStatus.ACTIVO, null));
+        assertThrows(InvalidDomainDataException.class,
+                () -> productService.searchCatalogPaged(0, 101, null, ProductStatus.ACTIVO, null));
+    }
+
+    @Test
     @DisplayName("updateProduct updates existing product details and persists changes")
     void updateProductHappyPath() {
         ProductCode code = ProductCode.of("G-FND-STRAT-01");

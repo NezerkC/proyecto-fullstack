@@ -20,6 +20,8 @@ import java.util.Objects;
  */
 public class ProductService implements ProductUseCase {
 
+    public static final int MAX_PAGE_SIZE = 100;
+
     private final ProductRepositoryPort productRepositoryPort;
 
     public ProductService(ProductRepositoryPort productRepositoryPort) {
@@ -66,6 +68,24 @@ public class ProductService implements ProductUseCase {
             throw new InvalidDomainDataException("Page size must be positive: " + size);
         }
         return productRepositoryPort.findAllPaged(page, size, category, status);
+    }
+
+    @Override
+    public List<Product> searchCatalogPaged(
+            int page,
+            int size,
+            Category category,
+            ProductStatus status,
+            String query
+    ) {
+        if (page < 0) {
+            throw new InvalidDomainDataException("Page index must not be negative: " + page);
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidDomainDataException("Page size must be between 1 and " + MAX_PAGE_SIZE + ": " + size);
+        }
+        String normalizedQuery = (query == null || query.isBlank()) ? null : query.trim();
+        return productRepositoryPort.findCatalogPaged(page, size, category, status, normalizedQuery);
     }
 
     @Override

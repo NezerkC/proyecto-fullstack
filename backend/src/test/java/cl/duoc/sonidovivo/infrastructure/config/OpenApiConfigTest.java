@@ -47,6 +47,11 @@ class OpenApiConfigTest {
 
         assertThat(openAPI.getSecurity()).isNotEmpty();
         assertThat(openAPI.getSecurity().get(0)).containsKey("bearerAuth");
+
+        assertThat(openApiConfig.apiV1Group().getGroup()).isEqualTo("v1");
+        assertThat(openApiConfig.apiV1Group().getPathsToMatch()).containsExactly("/api/v1/**");
+        assertThat(openApiConfig.apiV2Group().getGroup()).isEqualTo("v2");
+        assertThat(openApiConfig.apiV2Group().getPathsToMatch()).containsExactly("/api/v2/**");
     }
 
     @Configuration
@@ -97,7 +102,14 @@ class OpenApiConfigTest {
             assertThat(uiHtmlResponse.getStatus()).isNotEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
             assertThat(uiHtmlResponse.getStatus()).isNotEqualTo(HttpServletResponse.SC_FORBIDDEN);
 
-            // 4. /api/v1/admin/products (hasRole('ADMIN') -> returns 401 when unauthenticated)
+            // 4. /api/v2/productos (permitAll -> should not return 401 or 403)
+            MockHttpServletRequest v2Request = new MockHttpServletRequest("GET", "/api/v2/productos");
+            MockHttpServletResponse v2Response = new MockHttpServletResponse();
+            executeFilterChain(filterChain, v2Request, v2Response);
+            assertThat(v2Response.getStatus()).isNotEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+            assertThat(v2Response.getStatus()).isNotEqualTo(HttpServletResponse.SC_FORBIDDEN);
+
+            // 5. /api/v1/admin/products (hasAnyRole('ADMIN','VENDEDOR') -> returns 401 when unauthenticated)
             MockHttpServletRequest adminRequest = new MockHttpServletRequest("GET", "/api/v1/admin/products");
             MockHttpServletResponse adminResponse = new MockHttpServletResponse();
             executeFilterChain(filterChain, adminRequest, adminResponse);

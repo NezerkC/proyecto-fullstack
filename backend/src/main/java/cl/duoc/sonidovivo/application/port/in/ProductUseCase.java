@@ -21,6 +21,8 @@ public interface ProductUseCase {
 
     List<Product> listProductsPaged(int page, int size, Category category, ProductStatus status);
 
+    List<Product> searchCatalogPaged(int page, int size, Category category, ProductStatus status, String query);
+
     List<Product> searchProducts(String query, Category category, Map<String, Object> specificationFilters);
 
     Product updateProduct(ProductCode code, UpdateProductCommand command);

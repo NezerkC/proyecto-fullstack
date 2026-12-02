@@ -50,7 +50,9 @@ public class PublicStoreController {
             @RequestParam(required = false) String estado
     ) {
         Category category = (categoria != null && !categoria.isBlank()) ? Category.fromString(categoria) : null;
-        ProductStatus status = (estado != null && !estado.isBlank()) ? ProductStatus.fromString(estado) : null;
+        ProductStatus status = (estado != null && !estado.isBlank())
+                ? ProductStatus.fromString(estado)
+                : ProductStatus.ACTIVO;
 
         List<ProductResponseDTO> products = productUseCase
                 .listProductsPaged(page, size, category, status)

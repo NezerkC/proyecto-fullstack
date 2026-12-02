@@ -749,15 +749,23 @@ class AdminApiWebTest {
     // ============================================================ Multi-Role & Public / Store Access Tests
 
     @Test
-    void publicProductsEndpointsAreAccessibleWithoutAuthentication() throws Exception {
-        when(productUseCase.listProductsPaged(eq(0), eq(50), isNull(), isNull()))
+    void publicProductsEndpointsAreAccessibleWithoutAuthenticationAndDefaultToActivo() throws Exception {
+        when(productUseCase.listProductsPaged(eq(0), eq(50), isNull(), eq(ProductStatus.ACTIVO)))
                 .thenReturn(List.of(sampleProduct()));
+        when(productUseCase.listProductsPaged(eq(0), eq(50), isNull(), eq(ProductStatus.AGOTADO)))
+                .thenReturn(List.of());
         when(productUseCase.getProductByCode(ProductCode.of(VALID_CODE)))
                 .thenReturn(sampleProduct());
 
         mvc.perform(get("/api/v1/public/products"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].codigo").value(VALID_CODE));
+        verify(productUseCase).listProductsPaged(0, 50, null, ProductStatus.ACTIVO);
+
+        mvc.perform(get("/api/v1/public/products").param("estado", "AGOTADO"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        verify(productUseCase).listProductsPaged(0, 50, null, ProductStatus.AGOTADO);
 
         mvc.perform(get("/api/v1/public/products/" + VALID_CODE))
                 .andExpect(status().isOk())
@@ -765,59 +773,161 @@ class AdminApiWebTest {
     }
 
     @Test
-    void vendedorCanReadProductsAndAdjustStockButCannotCreateOrDelete() throws Exception {
+    void catalogV2EndpointsArePublicAndSupportPaginationCategoryAndQuery() throws Exception {
+        when(productUseCase.searchCatalogPaged(eq(0), eq(20), isNull(), eq(ProductStatus.ACTIVO), isNull()))
+                .thenReturn(List.of(sampleProduct()));
+        when(productUseCase.searchCatalogPaged(eq(1), eq(10), eq(Category.CUERDAS), eq(ProductStatus.ACTIVO), eq("strat")))
+                .thenReturn(List.of(sampleProduct()));
+        when(productUseCase.getProductByCode(ProductCode.of(VALID_CODE)))
+                .thenReturn(sampleProduct());
+        when(productUseCase.getProductByCode(ProductCode.of("G-XXX-NONE-99")))
+                .thenThrow(new ProductNotFoundException("Product not found with code: G-XXX-NONE-99"));
+
+        mvc.perform(get("/api/v2/productos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codigo").value(VALID_CODE));
+        verify(productUseCase).searchCatalogPaged(0, 20, null, ProductStatus.ACTIVO, null);
+
+        mvc.perform(get("/api/v2/productos")
+                        .param("page", "1")
+                        .param("size", "10")
+                        .param("categoria", "Cuerdas")
+                        .param("q", "strat"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codigo").value(VALID_CODE));
+        verify(productUseCase).searchCatalogPaged(1, 10, Category.CUERDAS, ProductStatus.ACTIVO, "strat");
+
+        mvc.perform(get("/api/v2/productos").param("categoria", "Invalida"))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(get("/api/v2/productos/" + VALID_CODE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value(VALID_CODE));
+
+        mvc.perform(get("/api/v2/productos/G-XXX-NONE-99"))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(get("/api/v2/productos/not-a-code"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void vendedorCanOnlyReadProductsAndReceives403OnAllMutations() throws Exception {
         when(productUseCase.listProductsPaged(eq(0), eq(10), isNull(), isNull()))
                 .thenReturn(List.of(sampleProduct()));
-        when(productUseCase.adjustStockAtomic(eq(ProductCode.of(VALID_CODE)), eq(2), eq("INGRESO_PROVEEDOR")))
+        when(productUseCase.searchProducts(any(), any(), any()))
+                .thenReturn(List.of(sampleProduct()));
+        when(productUseCase.getProductByCode(ProductCode.of(VALID_CODE)))
                 .thenReturn(sampleProduct());
 
-        // Allowed: GET products
+        // Allowed: GET products list, search, and detail
         mvc.perform(get("/api/v1/admin/products")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken()))
                 .andExpect(status().isOk());
 
-        // Allowed: PATCH stock
+        mvc.perform(get("/api/v1/admin/products/search")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .param("q", "strat"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/admin/products/" + VALID_CODE)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken()))
+                .andExpect(status().isOk());
+
+        // Forbidden: PATCH/POST stock
         mvc.perform(patch("/api/v1/admin/products/" + VALID_CODE + "/stock")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"delta\":2,\"motivo\":\"INGRESO_PROVEEDOR\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
 
-        // Forbidden: POST product (create)
+        mvc.perform(post("/api/v1/admin/products/" + VALID_CODE + "/stock")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"delta\":2,\"motivo\":\"INGRESO_PROVEEDOR\"}"))
+                .andExpect(status().isForbidden());
+
+        // Forbidden: POST, PUT, PATCH status, DELETE, reviews on products
         mvc.perform(post("/api/v1/admin/products")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PRODUCT_JSON))
                 .andExpect(status().isForbidden());
 
-        // Forbidden: DELETE product
+        mvc.perform(put("/api/v1/admin/products/" + VALID_CODE)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"Fender Stratocaster\",\"categoria\":\"Cuerdas\",\"precioClp\":899990,\"stockDisponible\":5}"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(patch("/api/v1/admin/products/" + VALID_CODE + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estado\":\"AGOTADO\"}"))
+                .andExpect(status().isForbidden());
+
         mvc.perform(delete("/api/v1/admin/products/" + VALID_CODE)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken()))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/v1/admin/products/" + VALID_CODE + "/reviews")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cliente\":\"Vendedor\",\"calificacion\":5,\"comentario\":\"Test\"}"))
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    void vendedorCanReadAndRegisterCustomersButCannotUpdate() throws Exception {
-        when(customerUseCase.listCustomers()).thenReturn(List.of(sampleCustomer()));
-        when(customerUseCase.registerCustomer(any())).thenReturn(sampleCustomer());
-
-        // Allowed: GET customers
+    void vendedorReceives403OnCustomersOperationsAndStoreMutations() throws Exception {
+        // Forbidden: GET/POST/PUT customers
         mvc.perform(get("/api/v1/admin/customers")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken()))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
 
-        // Allowed: POST customers
+        mvc.perform(get("/api/v1/admin/customers/7")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken()))
+                .andExpect(status().isForbidden());
+
         mvc.perform(post("/api/v1/admin/customers")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CUSTOMER_JSON))
-                .andExpect(status().isCreated());
+                .andExpect(status().isForbidden());
 
-        // Forbidden: PUT customer
         mvc.perform(put("/api/v1/admin/customers/7")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CUSTOMER_JSON))
+                .andExpect(status().isForbidden());
+
+        // Forbidden: POS sales, discount, liquidations
+        mvc.perform(post("/api/v1/admin/operations/sales")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"customerId\":\"1\",\"productCode\":\"G-FND-STRAT-01\",\"quantity\":1,\"unitPriceClp\":500000}"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/v1/admin/operations/discount")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .param("customerId", "1")
+                        .param("grossAmountClp", "500000"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/v1/admin/operations/liquidations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken()))
+                .andExpect(status().isForbidden());
+
+        // Forbidden: Store sales and reviews
+        mvc.perform(post("/api/v1/store/sales")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"customerId\":\"1\",\"productCode\":\"G-FND-STRAT-01\",\"quantity\":1,\"unitPriceClp\":500000}"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/v1/store/reviews/" + VALID_CODE)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cliente\":\"Vendedor\",\"calificacion\":5,\"comentario\":\"Test\"}"))
                 .andExpect(status().isForbidden());
     }
 
