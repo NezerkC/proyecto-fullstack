@@ -18,3 +18,5 @@ playwright-report/
 .playwright-mcp/
 
 
+
+docs/ea3/*.zip
