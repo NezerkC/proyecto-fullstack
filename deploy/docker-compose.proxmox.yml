@@ -59,7 +59,7 @@ services:
       - dokploy-network
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=dokploy_dokploy-network"
+      - "traefik.docker.network=dokploy-network"
       - "traefik.http.routers.sonidovivo.rule=Host(`sonidovivo.nzrkc.com`)"
       - "traefik.http.routers.sonidovivo.entrypoints=web"
       - "traefik.http.services.sonidovivo.loadbalancer.server.port=5173"
@@ -67,4 +67,3 @@ services:
 networks:
   dokploy-network:
     external: true
-    name: dokploy_dokploy-network
