@@ -11,11 +11,19 @@ import Checkout from './pages/Checkout'
 import Contacto from './pages/Contacto'
 import Home from './pages/Home'
 import Login from './pages/Login'
+import MisBoletas from './pages/MisBoletas'
 import Nosotros from './pages/Nosotros'
 import ProductoDetalle from './pages/ProductoDetalle'
 import Productos from './pages/Productos'
 import Registro from './pages/Registro'
 import VendedorPanel from './pages/VendedorPanel'
+
+function ProtectedRoute({ children }) {
+  const { isAuthenticated } = useAuth()
+  const location = useLocation()
+  if (!isAuthenticated) return <Navigate to="/login" state={{ from: location }} replace />
+  return children
+}
 
 function ProtectedAdminRoute({ children }) {
   const { isAuthenticated, isAdmin } = useAuth()
@@ -51,6 +59,14 @@ function AppRoutes() {
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/login" element={<Login />} />
           <Route path="/registro" element={<Registro />} />
+          <Route
+            path="/mis-boletas"
+            element={
+              <ProtectedRoute>
+                <MisBoletas />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/vendedor"
             element={

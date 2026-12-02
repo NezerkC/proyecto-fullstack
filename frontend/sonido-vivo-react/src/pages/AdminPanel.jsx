@@ -8,6 +8,8 @@ import {
   Spinner,
 } from 'react-bootstrap'
 import { Link } from 'react-router-dom'
+import BoletasView from '../components/BoletasView'
+import UsuariosAdmin from '../components/UsuariosAdmin'
 import { useAuth } from '../context/AuthContext'
 import { formatearPrecioCLP } from '../data/productos'
 import {
@@ -46,7 +48,7 @@ const MOTIVOS_AJUSTE = [
 function AdminPanel() {
   const { usuario, isAdmin, isAuthenticated } = useAuth()
 
-  const [activeTab, setActiveTab] = useState('kpis') // 'kpis' | 'productos' | 'reajuste' | 'clientes' | 'liquidaciones'
+  const [activeTab, setActiveTab] = useState('kpis') // 'kpis' | 'productos' | 'reajuste' | 'clientes' | 'boletas' | 'usuarios' | 'liquidaciones'
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
@@ -541,6 +543,24 @@ function AdminPanel() {
                   onClick={() => setActiveTab('clientes')}
                 >
                   👥 Clientes Oracle
+                </button>
+              </li>
+              <li className="mt-2">
+                <button
+                  type="button"
+                  className={`btn w-100 text-start border-0 ${activeTab === 'boletas' ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setActiveTab('boletas')}
+                >
+                  🧾 Boletas y Órdenes
+                </button>
+              </li>
+              <li className="mt-2">
+                <button
+                  type="button"
+                  className={`btn w-100 text-start border-0 ${activeTab === 'usuarios' ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setActiveTab('usuarios')}
+                >
+                  🔐 Usuarios y Roles
                 </button>
               </li>
               <li className="mt-2">
@@ -1104,6 +1124,12 @@ function AdminPanel() {
               </div>
             </div>
           )}
+
+          {/* TAB: BOLETAS Y ÓRDENES (lista y detalle desde Oracle) */}
+          {activeTab === 'boletas' && <BoletasView titulo="Boletas y Órdenes" />}
+
+          {/* TAB: USUARIOS Y ROLES (tabla USUARIO en Oracle) */}
+          {activeTab === 'usuarios' && <UsuariosAdmin />}
 
           {/* TAB 5: LIQUIDACIONES ORACLE */}
           {activeTab === 'liquidaciones' && (

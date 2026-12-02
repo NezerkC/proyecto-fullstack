@@ -79,7 +79,7 @@ function Navigation() {
             {(isVendedor || isAdmin) && (
               <li>
                 <NavLink to="/vendedor" onClick={closeMenu}>
-                  Vendedor POS
+                  {isAdmin ? 'Vendedor POS' : 'Vendedor'}
                 </NavLink>
               </li>
             )}
@@ -119,7 +119,12 @@ function Navigation() {
                 )}
                 {(isVendedor || isAdmin) && (
                   <Dropdown.Item as={Link} to="/vendedor" onClick={closeMenu}>
-                    Panel Vendedor (POS)
+                    {isAdmin ? 'Panel Vendedor (POS)' : 'Panel Vendedor (consulta)'}
+                  </Dropdown.Item>
+                )}
+                {!isAdmin && !isVendedor && (
+                  <Dropdown.Item as={Link} to="/mis-boletas" onClick={closeMenu}>
+                    Mis Boletas
                   </Dropdown.Item>
                 )}
                 <Dropdown.Item as={Link} to="/carrito" onClick={closeMenu}>
