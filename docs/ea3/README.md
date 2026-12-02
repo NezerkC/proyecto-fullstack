@@ -8,7 +8,7 @@
 | Entregable oficial (Anexo 1) | Archivo | Estado |
 | :--- | :--- | :--- |
 | **5. Documento ERS (terminado)** | `ERS_Sonido_Vivo_Revision_3_0_EA3.docx` | Base completa (Revisión 3.0) |
-| **6. Manual de Usuario (Anexo 4)** | `DSY1104_EA3_Anexo_4_Manual_de_Usuario_SonidoVivo.docx` | Completo; 11/12 capturas insertadas (falta la Figura 1, `docker compose ps` local) |
+| **6. Manual de Usuario (Anexo 4)** | `DSY1104_EA3_Anexo_4_Manual_de_Usuario_SonidoVivo.docx` | Completo; 12/12 capturas insertadas (Figura 1 = equivalente del servidor CT100) |
 | **7. Matriz Documentación APIs (Anexo 3)** | `DSY1104_EA3_Anexo_3_Documentacion_APIs_SonidoVivo.xlsx` | Completa (36 operaciones `/v1` y `/v2` + `/actuator/health`, conciliadas con `/v3/api-docs`) |
 | **8. Documento APIs e Integración (Anexo 2)** | `DSY1104_EA3_Anexo_2_Documentacion_APIs_e_Integracion_SonidoVivo.docx` | Completo; 5/5 capturas insertadas |
 
@@ -23,7 +23,7 @@ Cada captura se inserta dentro del recuadro negro (`1px solid black`) ya creado 
 - [x] **Figura 5:** Evidencia de ejecución en verde de pruebas (`npm run test:run` + `./mvnw test -B` / GitHub Actions CI).
 
 ### 2. Capturas pendientes para Anexo 4 (`Manual de Usuario`, 12 figuras)
-- [ ] **Figura 1:** Terminal con `docker compose ps` (los 4 contenedores `Up`/`healthy`). — **PENDIENTE de captura local** (requiere Docker Desktop).
+- [x] **Figura 1:** Terminal con `docker compose ps` (los 4 contenedores `Up`/`healthy`). Se usa el equivalente real del servidor CT100 (`docker ps`, 4 contenedores Up/healthy; `evidence/a4_fig01_docker_ps_server.png`).
 - [x] **Figura 2:** Navegador en `http://localhost:8080/swagger-ui.html`.
 - [x] **Figura 3:** Formulario de registro en `http://localhost:5173/registro`.
 - [x] **Figura 4:** Pantalla de login en `http://localhost:5173/login`.
