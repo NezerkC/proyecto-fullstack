@@ -53,6 +53,20 @@ proyecto-fullstack/
 
 > **Nota para evaluación de Base de Datos:** los scripts que se ejecutan automáticamente al levantar Docker están en [`backend/scripts/oracle/01_pkg_sonido_vivo.sql`](backend/scripts/oracle/01_pkg_sonido_vivo.sql) (adaptación productiva de [`database/parcial 2/ep2_sonido_vivo.sql`](database/parcial%202/ep2_sonido_vivo.sql) donde el catálogo y el stock pasan a MongoDB) y en [`backend/scripts/mongo/`](backend/scripts/mongo).
 
+### Alcance de la evaluación EA3 (qué entra y qué es material auxiliar)
+
+- **Entra en la evaluación oficial EA3 (DSY1104):**
+  - [`docker-compose.yml`](docker-compose.yml): orquestación local oficial de los 4 contenedores (`mongodb`, `oracle`, `backend`, `frontend`).
+  - [`backend/`](backend/): código fuente Java 21 / Spring Boot (`src/`), scripts productivos de Oracle/MongoDB (`scripts/`), `pom.xml` y `Dockerfile`.
+  - [`frontend/sonido-vivo-react/`](frontend/sonido-vivo-react/): aplicación React + Vite, `Dockerfile` y `nginx.conf`.
+  - [`docs/ea3/`](docs/ea3/): entregables documentales (ERS 3.0, Anexos 2, 3 y 4, evidencias en `evidence/` y presentación de defensa `DSY1104_EA3_Presentacion_Defensa_SonidoVivo.pptx`).
+  - [`contracts/`](contracts/): contratos compartidos (REST/OpenAPI y JSON Schema MongoDB) como respaldo técnico.
+- **No entra en la evaluación EA3 (material histórico, auxiliar o extra):**
+  - `deploy/`: configuración extra del servidor Proxmox/CT100 (CD con Dokploy).
+  - `frontend/Prueba-Parcial-1/`, `frontend/unidad 2/` y `frontend/.agents/`: maqueta HTML/CSS/JS de EP1, apuntes de clases y reglas locales.
+  - `database/`: historial académico de BDY1103 (EP1, EP2 y EP3); útil solo como respaldo de Base de Datos.
+  - `backend/progreso.ps1`, `backend/.github/` y `.github/workflows/`: automatizaciones de CI/CD y seguimiento de backlog.
+
 ---
 
 ## Paso 2: Requisitos previos y puesta en marcha con Docker

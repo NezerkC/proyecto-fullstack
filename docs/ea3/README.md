@@ -11,6 +11,7 @@
 | **6. Manual de Usuario (Anexo 4)** | `DSY1104_EA3_Anexo_4_Manual_de_Usuario_SonidoVivo.docx` | Completo; 12/12 capturas insertadas (Figura 1 = equivalente del servidor CT100) |
 | **7. Matriz Documentación APIs (Anexo 3)** | `DSY1104_EA3_Anexo_3_Documentacion_APIs_SonidoVivo.xlsx` | Completa (36 operaciones `/v1` y `/v2` + `/actuator/health`, conciliadas con `/v3/api-docs`) |
 | **8. Documento APIs e Integración (Anexo 2)** | `DSY1104_EA3_Anexo_2_Documentacion_APIs_e_Integracion_SonidoVivo.docx` | Completo; 5/5 capturas insertadas |
+| **Presentación Defensa Oral** | `DSY1104_EA3_Presentacion_Defensa_SonidoVivo.pptx` | Subida en `docs/ea3/` (PR #20) |
 
 ## Checklist final tras cerrar Issues `#1`, `#2`, `#3` y `#5`
 
