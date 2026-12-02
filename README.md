@@ -110,8 +110,8 @@ El sistema estará listo cuando `docker compose ps` muestre:
 | Rol de aplicación | Usuario | Contraseña | Vistas habilitadas |
 | :--- | :--- | :--- | :--- |
 | `ROLE_CLIENTE` | `usuario` | `usuario123` | Catálogo (`/productos`), carrito (`/carrito`) y compra (`/checkout`) |
-| `ROLE_VENDEDOR` | `vendedor` | `vendedor123` | Panel POS (`/vendedor`), ventas directas, ajuste de stock y alta de clientes |
-| `ROLE_ADMIN` | `admin` | `admin123` | Panel completo (`/admin`), KPIs MongoDB, liquidaciones Oracle, exportación y CRUD |
+| `ROLE_VENDEDOR` | `vendedor` | `vendedor123` | Consulta en `/vendedor`: lista y detalle de productos y de boletas (solo lectura en la interfaz) |
+| `ROLE_ADMIN` | `admin` | `admin123` | Panel completo (`/admin`), KPIs MongoDB, liquidaciones Oracle, exportación, CRUD, boletas y mantenedor de usuarios; también conserva el POS en `/vendedor` |
 
 ### 3.2. Recorrido guiado sugerido
 
@@ -119,9 +119,11 @@ El sistema estará listo cuando `docker compose ps` muestre:
    - Entra a `http://localhost:5173/login` e inicia sesión con `usuario` / `usuario123` (o compra desde `/productos` -> `/carrito` -> `/checkout`).
    - Al confirmar la compra: el backend descuenta el stock atómicamente en MongoDB (`$inc` con guarda `stock_disponible >= cantidad`) y registra cabecera + detalle en Oracle llamando a `PKG_SONIDO_VIVO.SP_REGISTRAR_VENTA`. Si Oracle falla, el backend compensa el stock en MongoDB.
 2. **Operación de caja / POS (`/vendedor`):**
-   - Inicia sesión con `vendedor` / `vendedor123` y navega a `http://localhost:5173/vendedor` para registrar ventas directas sobre clientes de Oracle, ajustar stock en MongoDB o crear clientes nuevos.
+   - Inicia sesión con `vendedor` / `vendedor123` y navega a `http://localhost:5173/vendedor`: solo puede consultar productos (con enlace al detalle) y la lista y el detalle de boletas. El registro de ventas, el ajuste de stock y el alta de clientes quedan para `admin`.
+   - Un `CLIENTE` ve su historial en `http://localhost:5173/mis-boletas` (el backend devuelve solo sus boletas).
 3. **Panel Administrativo y Liquidaciones Oracle (`/admin`):**
    - Inicia sesión con `admin` / `admin123` en `http://localhost:5173/admin`.
+   - Las pestañas **Boletas y Órdenes** (`GET /api/v1/boletas`) y **Usuarios y Roles** (`/api/v1/admin/users`: alta, edición de rol y activación o desactivación) completan la gestión.
    - Revisa las métricas calculadas por el pipeline `$aggregate` de MongoDB, prueba `Exportar CSV / PDF / JSON` (`GET /api/v1/admin/dashboard/export`), ejecuta ajustes masivos de precios/stock y abre la pestaña de **Liquidaciones Oracle** para invocar `PKG_SONIDO_VIVO.SP_LIQUIDAR_CLIENTES`.
 4. **Probar endpoints en Swagger (`http://localhost:8080/swagger-ui.html`):**
    - Ejecuta `POST /api/v1/auth/login` con `admin` / `admin123`, copia el `token` JWT y pulsa **Authorize** (`Bearer <token>`).

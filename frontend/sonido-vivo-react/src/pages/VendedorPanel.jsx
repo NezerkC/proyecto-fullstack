@@ -12,6 +12,7 @@ import {
   Table,
 } from 'react-bootstrap'
 import { Link } from 'react-router-dom'
+import BoletasView from '../components/BoletasView'
 import { useAuth } from '../context/AuthContext'
 import { formatearPrecioCLP } from '../data/productos'
 import {
@@ -32,7 +33,10 @@ const MOTIVOS_STOCK = [
 function VendedorPanel() {
   const { usuario, isVendedor, isAdmin, isAuthenticated } = useAuth()
 
-  const [activeTab, setActiveTab] = useState('pos') // 'pos' | 'productos' | 'clientes'
+  // EA3: ROLE_VENDEDOR solo consulta (productos y boletas); las acciones de escritura quedan para ROLE_ADMIN.
+  const puedeEscribir = isAdmin
+
+  const [activeTab, setActiveTab] = useState(puedeEscribir ? 'pos' : 'productos') // 'pos' | 'productos' | 'clientes' | 'boletas'
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
@@ -78,7 +82,7 @@ function VendedorPanel() {
     try {
       const [prodsData, clientesData] = await Promise.allSettled([
         obtenerProductos(),
-        obtenerClientes(),
+        puedeEscribir ? obtenerClientes() : Promise.resolve(null),
       ])
 
       if (prodsData.status === 'fulfilled' && prodsData.value) {
@@ -187,6 +191,7 @@ function VendedorPanel() {
 
   const handleEmitirVentaPOS = async (e) => {
     e.preventDefault()
+    if (!puedeEscribir) return
     setErrorMsg('')
     setSuccessMsg('')
 
@@ -226,6 +231,7 @@ function VendedorPanel() {
 
   const handleAjustarStock = async (e) => {
     e.preventDefault()
+    if (!puedeEscribir) return
     const rawDelta = String(stockAdjustment.delta ?? '').trim()
     const parsedDelta = /^-?\d+$/.test(rawDelta) ? Number.parseInt(rawDelta, 10) : Number.NaN
     if (!Number.isInteger(parsedDelta) || parsedDelta === 0) {
@@ -251,6 +257,7 @@ function VendedorPanel() {
 
   const handleCrearCliente = async (e) => {
     e.preventDefault()
+    if (!puedeEscribir) return
     setLoading(true)
     setErrorMsg('')
     setClienteModalError('')
@@ -281,19 +288,23 @@ function VendedorPanel() {
     <div className="vendedor-panel py-4">
       <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
-          <h1 className="h3 fw-bold mb-1">Terminal de Ventas & POS Mostrador</h1>
+          <h1 className="h3 fw-bold mb-1">
+            {puedeEscribir ? 'Terminal de Ventas & POS Mostrador' : 'Consulta de Productos y Boletas'}
+          </h1>
           <p className="text-muted small mb-0">
             Operador: <strong>{usuario?.username}</strong> ({usuario?.roles?.join(', ')})
           </p>
         </div>
         <div className="d-flex gap-2">
-          <Button
-            variant={activeTab === 'pos' ? 'primary' : 'outline-primary'}
-            size="sm"
-            onClick={() => setActiveTab('pos')}
-          >
-            🧾 Nueva Venta POS
-          </Button>
+          {puedeEscribir && (
+            <Button
+              variant={activeTab === 'pos' ? 'primary' : 'outline-primary'}
+              size="sm"
+              onClick={() => setActiveTab('pos')}
+            >
+              🧾 Nueva Venta POS
+            </Button>
+          )}
           <Button
             variant={activeTab === 'productos' ? 'primary' : 'outline-primary'}
             size="sm"
@@ -301,12 +312,21 @@ function VendedorPanel() {
           >
             📦 Inventario & Stock
           </Button>
+          {puedeEscribir && (
+            <Button
+              variant={activeTab === 'clientes' ? 'primary' : 'outline-primary'}
+              size="sm"
+              onClick={() => setActiveTab('clientes')}
+            >
+              👥 Clientes Oracle
+            </Button>
+          )}
           <Button
-            variant={activeTab === 'clientes' ? 'primary' : 'outline-primary'}
+            variant={activeTab === 'boletas' ? 'primary' : 'outline-primary'}
             size="sm"
-            onClick={() => setActiveTab('clientes')}
+            onClick={() => setActiveTab('boletas')}
           >
-            👥 Clientes Oracle
+            🧾 Boletas y Órdenes
           </Button>
           <Button variant="outline-secondary" size="sm" onClick={cargarDatos} disabled={loading}>
             🔄 Sincronizar
@@ -326,7 +346,7 @@ function VendedorPanel() {
       )}
 
       {/* PESTAÑA 1: TERMINAL POS */}
-      {activeTab === 'pos' && (
+      {puedeEscribir && activeTab === 'pos' && (
         <Row className="g-4">
           <Col xs={12} lg={7}>
             <Card className="border-0 shadow-sm">
@@ -512,6 +532,7 @@ function VendedorPanel() {
         <Card className="border-0 shadow-sm">
           <Card.Header className="bg-white py-3 d-flex justify-content-between align-items-center">
             <h5 className="mb-0 fw-bold">Inventario de Productos ({productos.length})</h5>
+            {!puedeEscribir && <Badge bg="secondary">Solo lectura</Badge>}
           </Card.Header>
           <Card.Body className="p-0">
             <Table responsive hover className="mb-0 align-middle">
@@ -523,7 +544,7 @@ function VendedorPanel() {
                   <th className="text-end">Precio</th>
                   <th className="text-center">Stock</th>
                   <th className="text-center">Estado</th>
-                  <th className="text-center">Acciones</th>
+                  <th className="text-center">{puedeEscribir ? 'Acciones' : 'Detalle'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -558,27 +579,36 @@ function VendedorPanel() {
                       </Badge>
                     </td>
                     <td className="text-center">
-                      <Button
-                        variant="outline-primary"
-                        size="sm"
-                        disabled={prod.estado === 'DESCONTINUADO'}
-                        title={
-                          prod.estado === 'DESCONTINUADO'
-                            ? 'Producto descontinuado: no admite ajustes de stock'
-                            : 'Ajustar stock'
-                        }
-                        onClick={() => {
-                          setStockModalError('')
-                          setStockAdjustment({
-                            codigo: prod.codigo,
-                            delta: '1',
-                            motivo: 'INGRESO_PROVEEDOR',
-                          })
-                          setShowStockModal(true)
-                        }}
+                      <Link
+                        to={`/producto/${encodeURIComponent(prod.codigo)}`}
+                        className="btn btn-outline-secondary btn-sm me-1"
+                        aria-label={`Ver detalle de ${prod.nombre}`}
                       >
-                        ⚡ Ajustar Stock
-                      </Button>
+                        Ver detalle
+                      </Link>
+                      {puedeEscribir && (
+                        <Button
+                          variant="outline-primary"
+                          size="sm"
+                          disabled={prod.estado === 'DESCONTINUADO'}
+                          title={
+                            prod.estado === 'DESCONTINUADO'
+                              ? 'Producto descontinuado: no admite ajustes de stock'
+                              : 'Ajustar stock'
+                          }
+                          onClick={() => {
+                            setStockModalError('')
+                            setStockAdjustment({
+                              codigo: prod.codigo,
+                              delta: '1',
+                              motivo: 'INGRESO_PROVEEDOR',
+                            })
+                            setShowStockModal(true)
+                          }}
+                        >
+                          ⚡ Ajustar Stock
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -589,7 +619,7 @@ function VendedorPanel() {
       )}
 
       {/* PESTAÑA 3: CLIENTES ORACLE */}
-      {activeTab === 'clientes' && (
+      {puedeEscribir && activeTab === 'clientes' && (
         <Card className="border-0 shadow-sm">
           <Card.Header className="bg-white py-3 d-flex justify-content-between align-items-center">
             <h5 className="mb-0 fw-bold">Clientes Registrados en Oracle DB ({clientes.length})</h5>
@@ -644,7 +674,11 @@ function VendedorPanel() {
         </Card>
       )}
 
+      {/* PESTAÑA: BOLETAS Y ÓRDENES (solo consulta) */}
+      {activeTab === 'boletas' && <BoletasView titulo="Boletas y Órdenes" />}
+
       {/* MODAL AJUSTE DE STOCK */}
+      {puedeEscribir && (
       <Modal
         show={showStockModal}
         onHide={() => {
@@ -718,8 +752,10 @@ function VendedorPanel() {
           </Modal.Footer>
         </Form>
       </Modal>
+      )}
 
       {/* MODAL NUEVO CLIENTE ORACLE */}
+      {puedeEscribir && (
       <Modal
         show={showClienteModal}
         onHide={() => {
@@ -843,6 +879,7 @@ function VendedorPanel() {
           </Modal.Footer>
         </Form>
       </Modal>
+      )}
     </div>
   )
 }

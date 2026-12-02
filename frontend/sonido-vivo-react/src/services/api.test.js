@@ -218,3 +218,60 @@ describe('api service', () => {
     ).rejects.toMatchObject({ status: 409 })
   })
 })
+
+describe('api service: boletas y usuarios', () => {
+  const originalFetch = globalThis.fetch
+
+  beforeEach(() => {
+    localStorage.clear()
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
+  it('requests receipts with paging and the optional status filter', async () => {
+    const { obtenerBoletas, obtenerBoletaDetalle } = await import('./api')
+
+    await obtenerBoletas({ page: 2, size: 10, estado: 'LIQUIDADA' })
+    expect(globalThis.fetch.mock.calls[0][0]).toBe('/api/v1/boletas?page=2&size=10&estado=LIQUIDADA')
+
+    await obtenerBoletas()
+    expect(globalThis.fetch.mock.calls[1][0]).toBe('/api/v1/boletas?page=0&size=20')
+
+    await obtenerBoletaDetalle(1001)
+    expect(globalThis.fetch.mock.calls[2][0]).toBe('/api/v1/boletas/1001')
+  })
+
+  it('builds the admin user payloads and omits an empty password on update', async () => {
+    const { crearUsuarioAdmin, actualizarUsuarioAdmin, cambiarEstadoUsuario } = await import('./api')
+
+    await crearUsuarioAdmin({
+      username: ' ana ',
+      email: 'ana@sonidovivo.cl',
+      password: 'clave123',
+      role: 'VENDEDOR',
+      clienteId: ' ',
+    })
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual({
+      username: 'ana',
+      email: 'ana@sonidovivo.cl',
+      password: 'clave123',
+      role: 'VENDEDOR',
+      clienteId: null,
+      activo: true,
+    })
+
+    await actualizarUsuarioAdmin(5, { role: 'ADMIN', email: 'ana@sonidovivo.cl', password: '', clienteId: '3' })
+    const put = globalThis.fetch.mock.calls[1]
+    expect(put[0]).toBe('/api/v1/admin/users/5')
+    expect(put[1].method).toBe('PUT')
+    expect(JSON.parse(put[1].body)).toEqual({ role: 'ADMIN', email: 'ana@sonidovivo.cl', clienteId: '3' })
+
+    await cambiarEstadoUsuario(5, false)
+    const patch = globalThis.fetch.mock.calls[2]
+    expect(patch[0]).toBe('/api/v1/admin/users/5/status')
+    expect(JSON.parse(patch[1].body)).toEqual({ activo: false })
+  })
+})

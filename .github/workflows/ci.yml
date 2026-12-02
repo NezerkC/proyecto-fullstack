@@ -1,10 +1,15 @@
-name: Monorepo CI
+name: Monorepo CI/CD
 
 on:
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend-tests:
@@ -59,3 +64,117 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+  publish-images:
+    name: Publish ${{ matrix.name }} Image (GHCR)
+    needs: [ backend-tests, frontend-checks ]
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Backend
+            image: sonidovivo-backend
+            context: ./backend
+            dockerfile: ./backend/Dockerfile
+          - name: Frontend
+            image: sonidovivo-frontend
+            context: ./frontend/sonido-vivo-react
+            dockerfile: ./frontend/sonido-vivo-react/Dockerfile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set lowercase GHCR image name
+        id: meta
+        run: |
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "image_ref=ghcr.io/${OWNER_LOWER}/${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push OCI image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_ref }}:latest
+            ${{ steps.meta.outputs.image_ref }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy-dokploy:
+    name: Deploy to Proxmox CT100 (Dokploy)
+    needs: [ publish-images ]
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Dokploy Compose deployment
+        id: trigger
+        env:
+          DOKPLOY_DEPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_DEPLOY_WEBHOOK_URL }}
+          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_MSG: ${{ github.event.head_commit.message || 'Manual CD deployment via workflow_dispatch' }}
+        run: |
+          if [ -z "$DOKPLOY_DEPLOY_WEBHOOK_URL" ]; then
+            echo "::notice::DOKPLOY_DEPLOY_WEBHOOK_URL secret is not configured; skipping remote deployment."
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PAYLOAD=$(jq -n --arg sha "$COMMIT_SHA" --arg msg "$COMMIT_MSG" \
+            '{ref: "refs/heads/main", after: $sha, head_commit: {message: $msg}}')
+
+          HTTP_CODE=$(curl -sS -o /tmp/dokploy_resp.txt -w "%{http_code}" \
+            -X POST "$DOKPLOY_DEPLOY_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-GitHub-Event: push" \
+            -d "$PAYLOAD")
+
+          echo "Dokploy webhook HTTP status: $HTTP_CODE"
+          cat /tmp/dokploy_resp.txt
+          echo ""
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "::error::Dokploy webhook returned HTTP $HTTP_CODE"
+            exit 1
+          fi
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Post-deploy smoke test (Sonido Vivo public API)
+        if: steps.trigger.outputs.deployed == 'true'
+        env:
+          SMOKE_URL: ${{ vars.SONIDOVIVO_SMOKE_URL || 'https://sonidovivo.nzrkc.com/api/v1/public/products' }}
+        run: |
+          echo "Waiting for Dokploy pull and Spring Boot startup on CT100..."
+          sleep 25
+          for i in $(seq 1 18); do
+            STATUS=$(curl -sS -m 15 -o /tmp/smoke_body.txt -w "%{http_code}" "$SMOKE_URL" || true)
+            echo "Attempt $i/18 -> HTTP $STATUS"
+            if [ "$STATUS" = "200" ] && grep -q '"codigo"' /tmp/smoke_body.txt; then
+              echo "Smoke test passed: public catalog API is serving MongoDB data."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Smoke test failed after 18 attempts against $SMOKE_URL"
+          head -c 500 /tmp/smoke_body.txt || true
+          exit 1

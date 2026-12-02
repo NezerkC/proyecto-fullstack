@@ -39,6 +39,14 @@ class JwtServiceTest {
     }
 
     @Test
+    void tokenIsNotValidForDisabledUser() {
+        String token = jwtService.generateToken("admin", ADMIN);
+        UserDetails disabled = User.builder().username("admin").password("x").roles("ADMIN").disabled(true).build();
+
+        assertThat(jwtService.isTokenValid(token, disabled)).isFalse();
+    }
+
+    @Test
     void tokenSignedWithAnotherKeyIsRejected() {
         JwtService other = new JwtService("another-hmac-sha256-secret-key-minimum-32-bytes!!", 60_000);
         String forged = other.generateToken("admin", ADMIN);

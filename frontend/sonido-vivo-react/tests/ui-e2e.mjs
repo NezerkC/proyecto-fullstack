@@ -75,7 +75,7 @@ async function runSuite() {
     // ----------------------------------------------------
     // TEST 1: Home page (/) - Brand & Design Tokens
     // ----------------------------------------------------
-    console.log(`\n[Suite 1/6] Validating Home Page (/)`)
+    console.log(`\n[Suite 1/7] Validating Home Page (/)`)
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' })
 
     // Verify Title & Hero
@@ -162,7 +162,7 @@ async function runSuite() {
     // ----------------------------------------------------
     // TEST 2: Navbar Navigation & Single-Line Contrast
     // ----------------------------------------------------
-    console.log(`\n[Suite 2/6] Validating Navbar Navigation & Links`)
+    console.log(`\n[Suite 2/7] Validating Navbar Navigation & Links`)
     const navLinks = await page.$$eval('.main-nav a', (els) =>
       els.map((el) => el.textContent.trim())
     )
@@ -187,7 +187,7 @@ async function runSuite() {
     // ----------------------------------------------------
     // TEST 3: Catálogo (/productos) - Live API, Filter, Search, Cart
     // ----------------------------------------------------
-    console.log(`\n[Suite 3/6] Validating Catalog Page (/productos)`)
+    console.log(`\n[Suite 3/7] Validating Catalog Page (/productos)`)
     await page.goto(`${BASE_URL}/productos`, { waitUntil: 'networkidle' })
 
     // Sincronización backend Spring Boot
@@ -253,7 +253,7 @@ async function runSuite() {
     // ----------------------------------------------------
     // TEST 4: Nosotros, Blogs (with videos), Contacto
     // ----------------------------------------------------
-    console.log(`\n[Suite 4/6] Validating Nosotros, Blogs & Contacto Pages`)
+    console.log(`\n[Suite 4/7] Validating Nosotros, Blogs & Contacto Pages`)
 
     // Nosotros
     await page.goto(`${BASE_URL}/nosotros`, { waitUntil: 'networkidle' })
@@ -312,7 +312,7 @@ async function runSuite() {
     // ----------------------------------------------------
     // TEST 5: Login & AdminPanel (/admin) - Read-Only Verification
     // ----------------------------------------------------
-    console.log(`\n[Suite 5/6] Validating Admin Login & Dashboard Metrics`)
+    console.log(`\n[Suite 5/7] Validating Admin Login & Dashboard Metrics`)
     await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' })
 
     // Quick Admin Login
@@ -436,9 +436,89 @@ async function runSuite() {
     }
 
     // ----------------------------------------------------
-    // TEST 6: Page Errors & HTTP 500 Summary
+    // TEST 6: Boletas, Usuarios y restricciones por rol (EA3 IE3.3.3)
     // ----------------------------------------------------
-    console.log(`\n[Suite 6/6] Validating Network & Console Integrity`)
+    console.log(`\n[Suite 6/7] Validating Boletas, Usuarios & Role Restrictions`)
+
+    // ADMIN: pestaña Boletas y Órdenes
+    await page.click('button:has-text("Boletas y Órdenes")')
+    await page.waitForSelector('.boletas-view table', { timeout: 10000 })
+    await page.waitForFunction(
+      () => !document.querySelector('.boletas-view tbody')?.textContent.includes('Cargando boletas'),
+      { timeout: 10000 }
+    )
+    const boletaRows = await page.$$('.boletas-view tbody tr')
+    if (boletaRows.length >= 1) {
+      logPass(`ADMIN sees the Boletas y Órdenes table (${boletaRows.length} row(s) or empty-state row)`)
+    } else {
+      logFail(`ADMIN Boletas table rendered no rows`)
+    }
+
+    // ADMIN: pestaña Usuarios y Roles
+    await page.click('button:has-text("Usuarios y Roles")')
+    await page.waitForSelector('.usuarios-section tbody tr', { timeout: 10000 })
+    const usuariosText = await page.$eval('.usuarios-section tbody', (el) => el.textContent)
+    if (usuariosText.includes('admin')) {
+      logPass(`ADMIN sees the Usuarios y Roles mantenedor listing the "admin" account`)
+    } else {
+      logFail(`Usuarios y Roles table does not list the admin account`)
+    }
+
+    // VENDEDOR: solo lectura
+    await page.evaluate(() => localStorage.clear())
+    await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' })
+    await page.click('button:has-text("vendedor / vendedor123")')
+    await page.waitForURL('**/vendedor', { timeout: 15000 })
+    await page.waitForSelector('button:has-text("Inventario & Stock")', { timeout: 10000 })
+    const vendedorWrites = await page.$$(
+      'button:has-text("Nueva Venta POS"), button:has-text("Clientes Oracle"), button:has-text("Ajustar Stock")'
+    )
+    if (vendedorWrites.length === 0) {
+      logPass(`ROLE_VENDEDOR sees no POS, stock or customer-creation controls (read-only)`)
+    } else {
+      logFail(`ROLE_VENDEDOR still sees ${vendedorWrites.length} write control(s)`)
+    }
+    await page.click('button:has-text("Boletas y Órdenes")')
+    await page.waitForSelector('.boletas-view table', { timeout: 10000 })
+    logPass(`ROLE_VENDEDOR can open the Boletas y Órdenes list`)
+
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' })
+    if (new URL(page.url()).pathname === '/') {
+      logPass(`ROLE_VENDEDOR is redirected from /admin to /`)
+    } else {
+      logFail(`ROLE_VENDEDOR reached ${page.url()} instead of being redirected`)
+    }
+
+    // CLIENTE: historial propio y sin acceso a paneles
+    await page.evaluate(() => localStorage.clear())
+    await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' })
+    await page.click('button:has-text("usuario / usuario123")')
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 15000 })
+    await page.goto(`${BASE_URL}/mis-boletas`, { waitUntil: 'networkidle' })
+    await page.waitForSelector('h1:has-text("Mis Boletas")', { timeout: 10000 })
+    logPass(`ROLE_CLIENTE can open /mis-boletas`)
+    for (const ruta of ['/vendedor', '/admin']) {
+      await page.goto(`${BASE_URL}${ruta}`, { waitUntil: 'networkidle' })
+      if (new URL(page.url()).pathname === '/') {
+        logPass(`ROLE_CLIENTE is redirected from ${ruta} to /`)
+      } else {
+        logFail(`ROLE_CLIENTE reached ${page.url()} instead of being redirected from ${ruta}`)
+      }
+    }
+
+    // Anónimo: /mis-boletas exige sesión
+    await page.evaluate(() => localStorage.clear())
+    await page.goto(`${BASE_URL}/mis-boletas`, { waitUntil: 'networkidle' })
+    if (new URL(page.url()).pathname === '/login') {
+      logPass(`Anonymous visitor is redirected from /mis-boletas to /login`)
+    } else {
+      logFail(`Anonymous visitor reached ${page.url()} on /mis-boletas`)
+    }
+
+    // ----------------------------------------------------
+    // TEST 7: Page Errors & HTTP 500 Summary
+    // ----------------------------------------------------
+    console.log(`\n[Suite 7/7] Validating Network & Console Integrity`)
     if (uncaughtPageErrors.length === 0) {
       logPass(`Zero uncaught page errors detected across entire session`)
     } else {
