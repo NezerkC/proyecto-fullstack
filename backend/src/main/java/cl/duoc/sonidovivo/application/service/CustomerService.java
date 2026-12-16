@@ -85,6 +85,17 @@ public class CustomerService implements CustomerUseCase {
         return customerRepositoryPort.save(existing);
     }
 
+    @Override
+    public Customer changeCustomerStatus(String customerId, boolean active) {
+        String validId = requireNonBlank(customerId, "Customer id");
+        Customer existing = customerRepositoryPort.findById(validId)
+                .orElseThrow(() -> new CustomerNotFoundException(
+                        "Customer not found with id: " + validId
+                ));
+        existing.setActive(active);
+        return customerRepositoryPort.save(existing);
+    }
+
     private static String requireNonBlank(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new InvalidDomainDataException(fieldName + " must not be blank");

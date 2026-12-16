@@ -112,11 +112,12 @@ function VendedorPanel() {
 
       if (clientesData.status === 'fulfilled' && clientesData.value) {
         const loadedClientes = clientesData.value
+        const activeClientes = loadedClientes.filter((c) => c.activo !== false)
         setClientes(loadedClientes)
-        if (loadedClientes.length > 0) {
+        if (activeClientes.length > 0) {
           setVentaPOS((prev) => {
-            const exists = loadedClientes.some((c) => String(c.id) === String(prev.customerId))
-            return exists ? prev : { ...prev, customerId: String(loadedClientes[0].id) }
+            const exists = activeClientes.some((c) => String(c.id) === String(prev.customerId))
+            return exists ? prev : { ...prev, customerId: String(activeClientes[0].id) }
           })
         } else {
           setVentaPOS((prev) => ({ ...prev, customerId: '' }))
@@ -374,23 +375,28 @@ function VendedorPanel() {
                     <Col xs={12} sm={6}>
                       <Form.Group controlId="posCliente">
                         <Form.Label className="small fw-semibold">Cliente</Form.Label>
-                        <Form.Select
-                          value={ventaPOS.customerId}
-                          onChange={(e) =>
-                            setVentaPOS({ ...ventaPOS, customerId: e.target.value })
-                          }
-                          required
-                          disabled={clientes.length === 0}
-                        >
-                          {clientes.length === 0 && (
-                            <option value="">Sin clientes disponibles en Oracle</option>
-                          )}
-                          {clientes.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.rut} - {c.fullName || `${c.firstName} ${c.lastName}`}
-                            </option>
-                          ))}
-                        </Form.Select>
+                        {(() => {
+                          const clientesActivos = clientes.filter((c) => c.activo !== false)
+                          return (
+                            <Form.Select
+                              value={ventaPOS.customerId}
+                              onChange={(e) =>
+                                setVentaPOS({ ...ventaPOS, customerId: e.target.value })
+                              }
+                              required
+                              disabled={clientesActivos.length === 0}
+                            >
+                              {clientesActivos.length === 0 && (
+                                <option value="">Sin clientes disponibles en Oracle</option>
+                              )}
+                              {clientesActivos.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.rut} - {c.fullName || `${c.firstName} ${c.lastName}`}
+                                </option>
+                              ))}
+                            </Form.Select>
+                          )
+                        })()}
                       </Form.Group>
                     </Col>
 
@@ -872,6 +878,21 @@ function VendedorPanel() {
                     onChange={(e) => {
                       setClienteModalError('')
                       setNuevoCliente({ ...nuevoCliente, commune: e.target.value })
+                    }}
+                    required
+                  />
+                </Form.Group>
+              </Col>
+              <Col xs={12}>
+                <Form.Group controlId="clRegion" className="mb-2">
+                  <Form.Label className="small fw-semibold">Región</Form.Label>
+                  <Form.Control
+                    type="text"
+                    placeholder="Valparaíso"
+                    value={nuevoCliente.region}
+                    onChange={(e) => {
+                      setClienteModalError('')
+                      setNuevoCliente({ ...nuevoCliente, region: e.target.value })
                     }}
                     required
                   />

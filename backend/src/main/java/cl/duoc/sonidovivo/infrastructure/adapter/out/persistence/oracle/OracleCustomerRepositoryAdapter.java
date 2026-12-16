@@ -78,10 +78,12 @@ public class OracleCustomerRepositoryAdapter implements CustomerRepositoryPort {
         entity.setPhone(customer.getPhone());
         entity.setCommune(customer.getCommune());
         entity.setRegion(customer.getRegion());
+        entity.setActivo(customer.isActive() ? "S" : "N");
         return entity;
     }
 
     private static Customer toDomain(OracleCustomerEntity entity) {
+        boolean active = !"N".equalsIgnoreCase(entity.getActivo());
         return Customer.reconstitute(
                 String.valueOf(entity.getId()),
                 entity.getRut(),
@@ -90,7 +92,8 @@ public class OracleCustomerRepositoryAdapter implements CustomerRepositoryPort {
                 EmailAddress.of(entity.getEmail()),
                 entity.getPhone(),
                 entity.getCommune(),
-                entity.getRegion()
+                entity.getRegion(),
+                active
         );
     }
 }

@@ -7,11 +7,13 @@ import cl.duoc.sonidovivo.domain.model.Customer;
 import cl.duoc.sonidovivo.domain.model.EmailAddress;
 import cl.duoc.sonidovivo.infrastructure.adapter.in.rest.dto.CustomerRequestDTO;
 import cl.duoc.sonidovivo.infrastructure.adapter.in.rest.dto.CustomerResponseDTO;
+import cl.duoc.sonidovivo.infrastructure.adapter.in.rest.dto.CustomerStatusUpdateDTO;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -82,6 +84,15 @@ public class AdminCustomerController {
                 request.region()
         );
         Customer updated = customerUseCase.updateCustomer(id, command);
+        return ResponseEntity.ok(CustomerResponseDTO.fromDomain(updated));
+    }
+
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<CustomerResponseDTO> updateCustomerStatus(
+            @PathVariable String id,
+            @Valid @RequestBody CustomerStatusUpdateDTO request
+    ) {
+        Customer updated = customerUseCase.changeCustomerStatus(id, Boolean.TRUE.equals(request.activo()));
         return ResponseEntity.ok(CustomerResponseDTO.fromDomain(updated));
     }
 }

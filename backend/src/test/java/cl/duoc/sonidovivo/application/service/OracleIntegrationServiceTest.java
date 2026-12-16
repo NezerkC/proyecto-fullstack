@@ -436,6 +436,35 @@ class OracleIntegrationServiceTest {
         assertEquals("MongoDB compensation atomic adjust failure", suppressed[0].getMessage());
     }
 
+    @Test
+    @DisplayName("registerSale and calculateDiscount reject deactivated customers")
+    void inactiveCustomerIsRejected() {
+        Customer inactive = sampleCustomer();
+        inactive.deactivate();
+        when(customerRepositoryPort.findById("cust-1")).thenReturn(Optional.of(inactive));
+
+        SaleCommand command = new SaleCommand(
+                "cust-1",
+                ProductCode.of("G-FND-STRAT-01"),
+                1,
+                MoneyClp.of(800_000)
+        );
+
+        InvalidDomainDataException saleEx = assertThrows(
+                InvalidDomainDataException.class,
+                () -> oracleIntegrationService.registerSale(command)
+        );
+        assertTrue(saleEx.getMessage().contains("inactive"));
+
+        InvalidDomainDataException discountEx = assertThrows(
+                InvalidDomainDataException.class,
+                () -> oracleIntegrationService.calculateDiscount("cust-1", 800_000)
+        );
+        assertTrue(discountEx.getMessage().contains("inactive"));
+
+        verifyNoInteractions(productRepositoryPort, oracleSalesPort);
+    }
+
     static class ConcurrentFakeProductRepository implements ProductRepositoryPort {
         private final AtomicInteger currentStock;
         private final ProductCode productCode;

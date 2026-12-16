@@ -46,6 +46,9 @@ public class OracleCustomerEntity {
     @Column(name = "REGION", length = 100, nullable = false)
     private String region;
 
+    @Column(name = "ACTIVO", length = 1, nullable = false)
+    private String activo = "S";
+
     public OracleCustomerEntity() {
     }
 
@@ -111,5 +114,13 @@ public class OracleCustomerEntity {
 
     public void setRegion(String region) {
         this.region = region;
+    }
+
+    public String getActivo() {
+        return activo;
+    }
+
+    public void setActivo(String activo) {
+        this.activo = activo;
     }
 }

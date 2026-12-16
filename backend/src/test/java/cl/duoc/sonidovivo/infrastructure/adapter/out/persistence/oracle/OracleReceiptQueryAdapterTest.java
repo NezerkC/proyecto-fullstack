@@ -87,4 +87,15 @@ class OracleReceiptQueryAdapterTest {
     void unknownIdIsEmpty() {
         assertThat(adapter.findById(9999)).isEmpty();
     }
+
+    @Test
+    void preservesHistoricalReceiptsOfInactiveCustomer() {
+        var receipts = adapter.findReceipts("2", null, 0, 20);
+
+        assertThat(receipts).hasSize(1);
+        Receipt detail = adapter.findById(receipts.get(0).id()).orElseThrow();
+        assertThat(detail.customerId()).isEqualTo("2");
+        assertThat(detail.customerName()).isEqualTo("Valentina Morales Soto");
+        assertThat(detail.totalClp()).isEqualTo(45_000);
+    }
 }

@@ -3,6 +3,7 @@ import { makeJwt } from '../test/jwtHelper'
 import {
   AUTH_UNAUTHORIZED_EVENT,
   apiClient,
+  cambiarEstadoCliente,
   homologarCategoria,
   normalizarProducto,
   obtenerCatalogoPublico,
@@ -538,6 +539,28 @@ describe('api service: refresh token rotation, 401 retry & logout (#26)', () => 
     expect(listener).toHaveBeenCalledTimes(1)
 
     window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, listener)
+  })
+
+  it('calls PATCH /admin/customers/{id}/status via cambiarEstadoCliente', async () => {
+    const token = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 900,
+    })
+    localStorage.setItem('token', token)
+    globalThis.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: '7', activo: false }),
+    })
+
+    const updated = await cambiarEstadoCliente('7', false)
+
+    expect(updated).toEqual({ id: '7', activo: false })
+    const [url, options] = globalThis.fetch.mock.calls[0]
+    expect(url).toContain('/admin/customers/7/status')
+    expect(options.method).toBe('PATCH')
+    expect(JSON.parse(options.body)).toEqual({ activo: false })
   })
 })
 

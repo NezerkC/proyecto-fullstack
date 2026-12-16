@@ -495,10 +495,10 @@ async function runSuite() {
     logPass(`ROLE_VENDEDOR can open the Boletas y Órdenes list`)
 
     await page.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' })
-    if (new URL(page.url()).pathname === '/') {
-      logPass(`ROLE_VENDEDOR is redirected from /admin to /`)
+    if (new URL(page.url()).pathname === '/no-autorizado') {
+      logPass(`ROLE_VENDEDOR is redirected from /admin to /no-autorizado`)
     } else {
-      logFail(`ROLE_VENDEDOR reached ${page.url()} instead of being redirected`)
+      logFail(`ROLE_VENDEDOR reached ${page.url()} instead of /no-autorizado`)
     }
 
     // CLIENTE: historial propio y sin acceso a paneles
@@ -517,10 +517,10 @@ async function runSuite() {
     logPass(`ROLE_CLIENTE can open /mis-boletas`)
     for (const ruta of ['/vendedor', '/admin']) {
       await page.goto(`${BASE_URL}${ruta}`, { waitUntil: 'networkidle' })
-      if (new URL(page.url()).pathname === '/') {
-        logPass(`ROLE_CLIENTE is redirected from ${ruta} to /`)
+      if (new URL(page.url()).pathname === '/no-autorizado') {
+        logPass(`ROLE_CLIENTE is redirected from ${ruta} to /no-autorizado`)
       } else {
-        logFail(`ROLE_CLIENTE reached ${page.url()} instead of being redirected from ${ruta}`)
+        logFail(`ROLE_CLIENTE reached ${page.url()} instead of /no-autorizado from ${ruta}`)
       }
     }
 

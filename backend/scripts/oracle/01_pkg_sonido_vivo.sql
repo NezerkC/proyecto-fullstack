@@ -81,12 +81,30 @@ CREATE TABLE IF NOT EXISTS cliente (
     comuna       VARCHAR2(100) DEFAULT 'Viña del Mar' NOT NULL,
     region       VARCHAR2(100) DEFAULT 'Valparaíso' NOT NULL,
     tipo_cliente VARCHAR2(20)  DEFAULT 'ESTANDAR' NOT NULL,
+    activo       CHAR(1)       DEFAULT 'S' NOT NULL,
     CONSTRAINT pk_cliente PRIMARY KEY (id_cliente),
     CONSTRAINT un_cli_rut UNIQUE (rut),
     CONSTRAINT un_cli_email UNIQUE (email),
     CONSTRAINT chk_cli_tipo
-        CHECK (tipo_cliente IN ('ESTANDAR', 'FRECUENTE', 'PREMIUM'))
+        CHECK (tipo_cliente IN ('ESTANDAR', 'FRECUENTE', 'PREMIUM')),
+    CONSTRAINT chk_cli_activo
+        CHECK (activo IN ('S', 'N'))
 );
+
+DECLARE
+    v_col NUMBER;
+BEGIN
+    SELECT COUNT(*) INTO v_col
+    FROM all_tab_columns
+    WHERE owner = 'SONIDO_VIVO'
+      AND table_name = 'CLIENTE'
+      AND column_name = 'ACTIVO';
+
+    IF v_col = 0 THEN
+        EXECUTE IMMEDIATE 'ALTER TABLE sonido_vivo.cliente ADD (activo CHAR(1) DEFAULT ''S'' NOT NULL, CONSTRAINT chk_cli_activo CHECK (activo IN (''S'', ''N'')))';
+    END IF;
+END;
+/
 
 -- -----------------------------------------------------------------------------
 -- 3.1. USUARIOS DEL SISTEMA

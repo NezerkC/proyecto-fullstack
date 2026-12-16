@@ -77,12 +77,13 @@ function Checkout() {
     obtenerClientes()
       .then((lista) => {
         if (!montado) return
-        if (Array.isArray(lista) && lista.length > 0) {
-          setClientesDisponibles(lista)
+        const activos = Array.isArray(lista) ? lista.filter((c) => c.activo !== false) : []
+        if (activos.length > 0) {
+          setClientesDisponibles(activos)
           const matchEmail = usuario?.email
-            ? lista.find((c) => c.email?.toLowerCase() === usuario.email.toLowerCase())
+            ? activos.find((c) => c.email?.toLowerCase() === usuario.email.toLowerCase())
             : null
-          setCustomerId(String(matchEmail ? matchEmail.id : lista[0].id))
+          setCustomerId(String(matchEmail ? matchEmail.id : activos[0].id))
           setFuenteClientes('oracle')
         } else {
           setClientesDisponibles([])

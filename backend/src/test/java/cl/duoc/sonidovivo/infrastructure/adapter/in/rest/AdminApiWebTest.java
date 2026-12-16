@@ -635,7 +635,25 @@ class AdminApiWebTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer())
                         .contentType(MediaType.APPLICATION_JSON).content(CUSTOMER_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.firstName").value("Ana"));
+                .andExpect(jsonPath("$.firstName").value("Ana"))
+                .andExpect(jsonPath("$.activo").value(true));
+    }
+
+    @Test
+    void updateCustomerStatusUpdatesActivoFlag() throws Exception {
+        Customer inactive = Customer.reconstitute(
+                "7", "12.345.678-5", "Ana", "Perez",
+                EmailAddress.of("ana@correo.cl"), "+56911112222", "Santiago", "Metropolitana", false
+        );
+        when(customerUseCase.changeCustomerStatus("7", false)).thenReturn(inactive);
+
+        mvc.perform(patch("/api/v1/admin/customers/7/status")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activo\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value("7"))
+                .andExpect(jsonPath("$.activo").value(false));
     }
 
     // ============================================================ T07: dashboard and operations
@@ -972,6 +990,12 @@ class AdminApiWebTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CUSTOMER_JSON))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(patch("/api/v1/admin/customers/7/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activo\":false}"))
                 .andExpect(status().isForbidden());
 
         // Forbidden: POS sales, discount, liquidations

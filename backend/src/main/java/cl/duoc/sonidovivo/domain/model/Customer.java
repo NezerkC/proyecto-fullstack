@@ -19,6 +19,7 @@ public final class Customer {
     private String phone;
     private String commune;
     private String region;
+    private boolean active;
 
     private Customer(
             String id,
@@ -28,7 +29,8 @@ public final class Customer {
             EmailAddress email,
             String phone,
             String commune,
-            String region
+            String region,
+            boolean active
     ) {
         this.id = id;
         this.rut = validateRut(rut);
@@ -38,6 +40,7 @@ public final class Customer {
         this.phone = requireText(phone, "Phone", 6, 25);
         this.commune = requireText(commune, "Commune", 2, 100);
         this.region = requireText(region, "Region", 2, 100);
+        this.active = active;
     }
 
     public static Customer create(
@@ -49,7 +52,7 @@ public final class Customer {
             String commune,
             String region
     ) {
-        return new Customer(null, rut, firstName, lastName, email, phone, commune, region);
+        return new Customer(null, rut, firstName, lastName, email, phone, commune, region, true);
     }
 
     public static Customer reconstitute(
@@ -62,13 +65,27 @@ public final class Customer {
             String commune,
             String region
     ) {
+        return reconstitute(id, rut, firstName, lastName, email, phone, commune, region, true);
+    }
+
+    public static Customer reconstitute(
+            String id,
+            String rut,
+            String firstName,
+            String lastName,
+            EmailAddress email,
+            String phone,
+            String commune,
+            String region,
+            boolean active
+    ) {
         String validId = requireText(id, "Customer id", 1, 100);
-        return new Customer(validId, rut, firstName, lastName, email, phone, commune, region);
+        return new Customer(validId, rut, firstName, lastName, email, phone, commune, region, active);
     }
 
     public Customer withId(String assignedId) {
         String validId = requireText(assignedId, "Customer id", 1, 100);
-        return new Customer(validId, rut, firstName, lastName, email, phone, commune, region);
+        return new Customer(validId, rut, firstName, lastName, email, phone, commune, region, active);
     }
 
     public void updateProfile(
@@ -85,6 +102,18 @@ public final class Customer {
         this.phone = requireText(phone, "Phone", 6, 25);
         this.commune = requireText(commune, "Commune", 2, 100);
         this.region = requireText(region, "Region", 2, 100);
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
+    public void deactivate() {
+        this.active = false;
+    }
+
+    public void activate() {
+        this.active = true;
     }
 
     public String getId() {
@@ -121,6 +150,10 @@ public final class Customer {
 
     public String getRegion() {
         return region;
+    }
+
+    public boolean isActive() {
+        return active;
     }
 
     @Override
