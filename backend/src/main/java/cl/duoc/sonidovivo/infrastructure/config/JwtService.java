@@ -21,13 +21,21 @@ public class JwtService {
 
     private static final int MIN_SECRET_BYTES = 32;
     private static final String ROLES_CLAIM = "roles";
+    public static final String DEFAULT_ISSUER = "sonido-vivo";
 
     private final SecretKey signingKey;
     private final long expirationMs;
+    private final String issuer;
 
+    public JwtService(String secret, long expirationMs) {
+        this(secret, expirationMs, DEFAULT_ISSUER);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
-            @Value("${app.jwt.expiration-ms:86400000}") long expirationMs
+            @Value("${app.jwt.expiration-ms:900000}") long expirationMs,
+            @Value("${app.jwt.issuer:" + DEFAULT_ISSUER + "}") String issuer
     ) {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException("app.jwt.secret must be configured");
@@ -41,8 +49,12 @@ public class JwtService {
         if (expirationMs <= 0) {
             throw new IllegalStateException("app.jwt.expiration-ms must be positive");
         }
+        if (issuer == null || issuer.isBlank()) {
+            throw new IllegalStateException("app.jwt.issuer must be configured");
+        }
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
         this.expirationMs = expirationMs;
+        this.issuer = issuer.trim();
     }
 
     public String generateToken(String username, Collection<? extends GrantedAuthority> authorities) {
@@ -53,6 +65,7 @@ public class JwtService {
                 : authorities.stream().map(GrantedAuthority::getAuthority).toList();
 
         return Jwts.builder()
+                .issuer(issuer)
                 .subject(username)
                 .claim(ROLES_CLAIM, roles)
                 .issuedAt(issuedAt)
@@ -89,9 +102,14 @@ public class JwtService {
         return expirationMs;
     }
 
+    public String getIssuer() {
+        return issuer;
+    }
+
     private Claims extractAllClaims(String token) {
         return Jwts.parser()
                 .verifyWith(signingKey)
+                .requireIssuer(issuer)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();

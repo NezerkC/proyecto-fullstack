@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -63,35 +62,29 @@ public class SecurityConfig {
     public UserDetailsService userDetailsService(
             PasswordEncoder passwordEncoder,
             @Value("${app.security.admin-username:${ADMIN_USERNAME:admin}}") String adminUsername,
-            @Value("${app.security.admin-password:${ADMIN_PASSWORD:admin123}}") String adminPassword,
+            @Value("${app.security.admin-password:${ADMIN_PASSWORD:}}") String adminPassword,
             @Value("${app.security.vendedor-username:${VENDEDOR_USERNAME:vendedor}}") String vendedorUsername,
-            @Value("${app.security.vendedor-password:${VENDEDOR_PASSWORD:vendedor123}}") String vendedorPassword,
+            @Value("${app.security.vendedor-password:${VENDEDOR_PASSWORD:}}") String vendedorPassword,
             @Value("${app.security.cliente-username:${CLIENTE_USERNAME:usuario}}") String clienteUsername,
-            @Value("${app.security.cliente-password:${CLIENTE_PASSWORD:usuario123}}") String clientePassword
+            @Value("${app.security.cliente-password:${CLIENTE_PASSWORD:}}") String clientePassword
     ) {
         List<UserDetails> users = new ArrayList<>();
 
-        String rawAdminPass = (adminPassword != null && !adminPassword.isBlank())
-                ? adminPassword
-                : UUID.randomUUID().toString();
+        String rawAdminPass = requirePassword(adminPassword, "ADMIN_PASSWORD (app.security.admin-password)");
         users.add(User.builder()
                 .username(adminUsername)
                 .password(passwordEncoder.encode(rawAdminPass))
                 .roles("ADMIN")
                 .build());
 
-        String rawVendedorPass = (vendedorPassword != null && !vendedorPassword.isBlank())
-                ? vendedorPassword
-                : UUID.randomUUID().toString();
+        String rawVendedorPass = requirePassword(vendedorPassword, "VENDEDOR_PASSWORD (app.security.vendedor-password)");
         users.add(User.builder()
                 .username(vendedorUsername)
                 .password(passwordEncoder.encode(rawVendedorPass))
                 .roles("VENDEDOR")
                 .build());
 
-        String rawClientePass = (clientePassword != null && !clientePassword.isBlank())
-                ? clientePassword
-                : UUID.randomUUID().toString();
+        String rawClientePass = requirePassword(clientePassword, "CLIENTE_PASSWORD (app.security.cliente-password)");
         users.add(User.builder()
                 .username(clienteUsername)
                 .password(passwordEncoder.encode(rawClientePass))
@@ -99,6 +92,13 @@ public class SecurityConfig {
                 .build());
 
         return new InMemoryUserDetailsManager(users);
+    }
+
+    private static String requirePassword(String password, String variableName) {
+        if (password == null || password.isBlank()) {
+            throw new IllegalStateException("Missing required password environment variable: " + variableName);
+        }
+        return password;
     }
 
     @Bean

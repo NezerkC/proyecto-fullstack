@@ -63,6 +63,10 @@ CREATE SEQUENCE IF NOT EXISTS seq_auditoria
 CREATE SEQUENCE IF NOT EXISTS seq_usuario
     START WITH 4 INCREMENT BY 1 NOCACHE NOCYCLE;
 
+-- Secuencia para refresh tokens.
+CREATE SEQUENCE IF NOT EXISTS seq_refresh_token
+    START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+
 -- -----------------------------------------------------------------------------
 -- 3. Tablas relacionales
 -- -----------------------------------------------------------------------------
@@ -106,6 +110,23 @@ CREATE TABLE IF NOT EXISTS usuario (
         CHECK (role IN ('ADMIN', 'VENDEDOR', 'CLIENTE')),
     CONSTRAINT chk_usuario_activo
         CHECK (activo IN ('S', 'N'))
+);
+
+-- -----------------------------------------------------------------------------
+-- 3.2. REFRESH TOKENS (SOLO HASH SHA-256 PARA ROTACION Y REVOCACION)
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS refresh_token (
+    id          NUMBER(10)     NOT NULL,
+    username    VARCHAR2(50)   NOT NULL,
+    token_hash  VARCHAR2(64)   NOT NULL,
+    expira_en   TIMESTAMP      NOT NULL,
+    revocado    CHAR(1) DEFAULT 'N' NOT NULL,
+    creado_en   TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL,
+    CONSTRAINT pk_refresh_token PRIMARY KEY (id),
+    CONSTRAINT un_refresh_token_hash UNIQUE (token_hash),
+    CONSTRAINT chk_refresh_token_revocado
+        CHECK (revocado IN ('S', 'N'))
 );
 
 CREATE TABLE IF NOT EXISTS venta (

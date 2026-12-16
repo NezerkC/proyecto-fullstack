@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Badge, Button, Card, Col, Form, Row, Spinner } from 'react-bootstrap'
+import { Alert, Button, Card, Col, Form, Row, Spinner } from 'react-bootstrap'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
@@ -16,8 +16,8 @@ function Login() {
   const location = useLocation()
 
   const registeredUsername = location.state?.registeredUsername || ''
-  const [username, setUsername] = useState(registeredUsername || 'admin')
-  const [password, setPassword] = useState(registeredUsername ? '' : 'admin123')
+  const [username, setUsername] = useState(registeredUsername)
+  const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [registroExitoso, setRegistroExitoso] = useState(Boolean(registeredUsername))
@@ -46,31 +46,6 @@ function Login() {
     } finally {
       setLoading(false)
     }
-  }
-
-  const handleQuickLogin = (user, pass) => {
-    setUsername(user)
-    setPassword(pass)
-    setLoading(true)
-    setErrorMsg('')
-    clearSessionExpired()
-    login(user, pass)
-      .then((res) => {
-        const roles = res.user?.roles || []
-        if (roles.includes('ROLE_ADMIN')) {
-          navigate('/admin')
-        } else if (roles.includes('ROLE_VENDEDOR')) {
-          navigate('/vendedor')
-        } else {
-          navigate('/')
-        }
-      })
-      .catch((err) => {
-        setErrorMsg(err.message || 'Credenciales inválidas')
-      })
-      .finally(() => {
-        setLoading(false)
-      })
   }
 
   if (isAuthenticated) {
@@ -110,7 +85,7 @@ function Login() {
                 />
                 <h2 className="h4 fw-bold">Acceso a Sonido Vivo</h2>
                 <p className="text-muted small">
-                  Ingresa con tu cuenta o selecciona un rol de demostración.
+                  Ingresa con tu usuario y contraseña.
                 </p>
               </div>
 
@@ -136,47 +111,6 @@ function Login() {
                 </Alert>
               )}
 
-              {/* Botones de Acceso Rápido / Demo */}
-              <div className="mb-4 p-3 bg-light rounded border">
-                <div className="small fw-bold text-muted mb-2 text-uppercase">
-                  ⚡ Accesos Rápidos de Demostración:
-                </div>
-                <div className="d-grid gap-2">
-                  <Button
-                    variant="outline-danger"
-                    size="sm"
-                    className="text-start d-flex justify-content-between align-items-center"
-                    onClick={() => handleQuickLogin('admin', 'admin123')}
-                    disabled={loading}
-                  >
-                    <span>🛡️ Administrador (Full Control)</span>
-                    <Badge bg="danger">admin / admin123</Badge>
-                  </Button>
-                  <Button
-                    variant="outline-warning"
-                    size="sm"
-                    className="text-start d-flex justify-content-between align-items-center text-dark"
-                    onClick={() => handleQuickLogin('vendedor', 'vendedor123')}
-                    disabled={loading}
-                  >
-                    <span>💼 Vendedor (POS & Stock)</span>
-                    <Badge bg="warning" text="dark">
-                      vendedor / vendedor123
-                    </Badge>
-                  </Button>
-                  <Button
-                    variant="outline-primary"
-                    size="sm"
-                    className="text-start d-flex justify-content-between align-items-center"
-                    onClick={() => handleQuickLogin('usuario', 'usuario123')}
-                    disabled={loading}
-                  >
-                    <span>🛒 Cliente / Usuario (Compras)</span>
-                    <Badge bg="primary">usuario / usuario123</Badge>
-                  </Button>
-                </div>
-              </div>
-
               <Form onSubmit={handleLoginSubmit}>
                 <Form.Group className="mb-3" controlId="loginUsername">
                   <Form.Label className="small fw-semibold">Usuario</Form.Label>
@@ -185,7 +119,8 @@ function Login() {
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     required
-                    placeholder="admin, vendedor o usuario"
+                    placeholder="Ingresa tu usuario"
+                    autoComplete="username"
                   />
                 </Form.Group>
 
@@ -197,6 +132,7 @@ function Login() {
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     placeholder="Ingresa tu contraseña"
+                    autoComplete="current-password"
                   />
                 </Form.Group>
 

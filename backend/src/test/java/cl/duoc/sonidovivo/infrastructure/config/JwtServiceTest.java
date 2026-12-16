@@ -4,7 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.IncorrectClaimException;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.MissingClaimException;
+import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -16,19 +22,20 @@ class JwtServiceTest {
     private static final String SECRET = "unit-test-hmac-sha256-secret-key-minimum-32-bytes-ok";
     private static final List<SimpleGrantedAuthority> ADMIN = List.of(new SimpleGrantedAuthority("ROLE_ADMIN"));
 
-    private final JwtService jwtService = new JwtService(SECRET, 60_000);
+    private final JwtService jwtService = new JwtService(SECRET, 60_000, "sonido-vivo");
 
     private static UserDetails user(String username) {
         return User.builder().username(username).password("x").roles("ADMIN").build();
     }
 
     @Test
-    void generatedTokenCarriesSubjectAndRoles() {
+    void generatedTokenCarriesSubjectRolesAndIssuer() {
         String token = jwtService.generateToken("admin", ADMIN);
 
         assertThat(jwtService.extractUsername(token)).isEqualTo("admin");
         assertThat(jwtService.extractRoles(token)).containsExactly("ROLE_ADMIN");
         assertThat(jwtService.isTokenValid(token, user("admin"))).isTrue();
+        assertThat(jwtService.getIssuer()).isEqualTo("sonido-vivo");
     }
 
     @Test
@@ -55,6 +62,28 @@ class JwtServiceTest {
     }
 
     @Test
+    void tokenWithDifferentIssuerIsRejected() {
+        JwtService foreignIssuerService = new JwtService(SECRET, 60_000, "otro-sistema");
+        String foreignToken = foreignIssuerService.generateToken("admin", ADMIN);
+
+        assertThatThrownBy(() -> jwtService.extractUsername(foreignToken))
+                .isInstanceOf(IncorrectClaimException.class);
+    }
+
+    @Test
+    void tokenWithoutIssuerIsRejected() {
+        String tokenWithoutIssuer = Jwts.builder()
+                .subject("admin")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        assertThatThrownBy(() -> jwtService.extractUsername(tokenWithoutIssuer))
+                .isInstanceOf(MissingClaimException.class);
+    }
+
+    @Test
     void expiredTokenIsRejected() throws InterruptedException {
         JwtService shortLived = new JwtService(SECRET, 1);
         String token = shortLived.generateToken("admin", ADMIN);
@@ -72,6 +101,13 @@ class JwtServiceTest {
     void missingOrShortSecretFailsFast() {
         assertThatThrownBy(() -> new JwtService("", 60_000)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> new JwtService("too-short", 60_000)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void blankIssuerFailsFast() {
+        assertThatThrownBy(() -> new JwtService(SECRET, 60_000, "  "))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("issuer");
     }
 
     @Test

@@ -14,4 +14,10 @@ spring:
 app:
   jwt:
     secret: test-only-hmac-sha256-secret-key-minimum-32-bytes-sonidovivo
+    issuer: sonido-vivo
     expiration-ms: 3600000
+    refresh-expiration-ms: 604800000
+  security:
+    admin-password: test-admin-password
+    vendedor-password: test-vendedor-password
+    cliente-password: test-cliente-password

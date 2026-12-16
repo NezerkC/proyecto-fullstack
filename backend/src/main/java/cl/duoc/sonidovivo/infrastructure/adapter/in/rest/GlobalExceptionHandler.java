@@ -163,6 +163,19 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(cl.duoc.sonidovivo.domain.exception.InvalidRefreshTokenException.class)
+    public ResponseEntity<ErrorResponseDTO> handleInvalidRefreshToken(
+            cl.duoc.sonidovivo.domain.exception.InvalidRefreshTokenException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.UNAUTHORIZED,
+                ex.getMessage(),
+                request,
+                Map.of()
+        );
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponseDTO> handleAccessDenied(
             AccessDeniedException ex,
