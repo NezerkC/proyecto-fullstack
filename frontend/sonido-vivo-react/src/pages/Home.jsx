@@ -3,30 +3,31 @@ import { Col, Row } from 'react-bootstrap'
 import { Link } from 'react-router-dom'
 import ProductCard from '../components/ProductCard'
 import { useCart } from '../context/CartContext'
-import {
-  OBJETOS_CREADOS_POR_PROGRAMADOR,
-  obtenerCatalogoActivo,
-} from '../data/productos'
-import { normalizarProducto, obtenerCatalogoPublico } from '../services/api'
+import { OBJETOS_CREADOS_POR_PROGRAMADOR } from '../data/productos'
+import { obtenerCatalogoPublico } from '../services/api'
 
 const CODIGOS_DESTACADOS = ['GA001', 'GE001', 'BA001', 'BT001', 'TC001', 'MI001']
 
 function Home() {
-  const [catalogo, setCatalogo] = useState(() =>
-    obtenerCatalogoActivo().map(normalizarProducto)
-  )
+  const [catalogo, setCatalogo] = useState([])
+  const [offline, setOffline] = useState(false)
+  const [cargando, setCargando] = useState(true)
   const { addToCart } = useCart()
 
   useEffect(() => {
     let montado = true
     obtenerCatalogoPublico({ estado: 'ACTIVO' })
       .then((res) => {
-        if (montado && res?.items && res.items.length > 0) {
-          setCatalogo(res.items)
-        }
+        if (!montado) return
+        setCatalogo(res?.items || [])
+        setOffline(Boolean(res?.offline))
       })
       .catch((err) => {
         console.warn('Error al hidratar catálogo en Home:', err)
+        if (montado) setOffline(true)
+      })
+      .finally(() => {
+        if (montado) setCargando(false)
       })
     return () => {
       montado = false
@@ -137,6 +138,15 @@ function Home() {
             calibrados y listos para tocar.
           </p>
         </header>
+
+        {offline && (
+          <div className="alert alert-warning text-center" role="alert">
+            ⚠️ Modo Offline (Catálogo Local): no hay conexión con el backend.
+          </div>
+        )}
+        {!cargando && catalogo.length === 0 && (
+          <p className="text-center text-muted">No hay productos para mostrar.</p>
+        )}
 
         <Row xs={1} sm={2} md={3} className="g-4 mb-4">
           {destacados.map((producto) => (

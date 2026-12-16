@@ -4,11 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { formatearPrecioCLP } from '../data/productos'
-import {
-  CLIENTES_ORACLE_SEMILLA,
-  obtenerClientes,
-  registrarCompraCliente,
-} from '../services/api'
+import { obtenerClientes, registrarCompraCliente } from '../services/api'
 
 const CODE_REGEX = /^[A-Z]{1,4}-[A-Z0-9]{2,5}-[A-Z0-9]{2,10}-[0-9]{2}$/
 
@@ -46,18 +42,17 @@ function Checkout() {
   const navigate = useNavigate()
 
   const clienteVinculadoId = usuario?.clienteId ? String(usuario.clienteId) : ''
-  const [clientesDisponibles, setClientesDisponibles] = useState(CLIENTES_ORACLE_SEMILLA)
+  const [clientesDisponibles, setClientesDisponibles] = useState([])
   const [cargandoClientes, setCargandoClientes] = useState(false)
   const [fuenteClientes, setFuenteClientes] = useState(
-    clienteVinculadoId ? 'vinculado' : 'semilla'
+    clienteVinculadoId ? 'vinculado' : 'sin-cliente'
   )
-  const [customerId, setCustomerId] = useState(
-    clienteVinculadoId || CLIENTES_ORACLE_SEMILLA[0].id
-  )
+  const [customerId, setCustomerId] = useState(clienteVinculadoId)
   const [direccion, setDireccion] = useState('Av. Libertad 1234, Viña del Mar, Valparaíso')
   const [comprobante, setComprobante] = useState(null)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [errorClientes, setErrorClientes] = useState('')
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -68,20 +63,17 @@ function Checkout() {
       return
     }
 
+    // Un cliente sin cliente vinculado no puede facturar: no se inventa uno.
     if (!isAdmin && !isVendedor) {
-      const matchEmail = usuario?.email
-        ? CLIENTES_ORACLE_SEMILLA.find(
-            (c) => c.email.toLowerCase() === usuario.email.toLowerCase()
-          )
-        : null
-      setClientesDisponibles(CLIENTES_ORACLE_SEMILLA)
-      setCustomerId(matchEmail ? matchEmail.id : CLIENTES_ORACLE_SEMILLA[0].id)
-      setFuenteClientes('semilla')
+      setClientesDisponibles([])
+      setCustomerId('')
+      setFuenteClientes('sin-cliente')
       return
     }
 
     let montado = true
     setCargandoClientes(true)
+    setErrorClientes('')
     obtenerClientes()
       .then((lista) => {
         if (!montado) return
@@ -93,16 +85,17 @@ function Checkout() {
           setCustomerId(String(matchEmail ? matchEmail.id : lista[0].id))
           setFuenteClientes('oracle')
         } else {
-          setClientesDisponibles(CLIENTES_ORACLE_SEMILLA)
-          setCustomerId(CLIENTES_ORACLE_SEMILLA[0].id)
-          setFuenteClientes('semilla')
+          setClientesDisponibles([])
+          setCustomerId('')
+          setFuenteClientes('sin-cliente')
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (!montado) return
-        setClientesDisponibles(CLIENTES_ORACLE_SEMILLA)
-        setCustomerId(CLIENTES_ORACLE_SEMILLA[0].id)
-        setFuenteClientes('semilla')
+        setClientesDisponibles([])
+        setCustomerId('')
+        setFuenteClientes('error')
+        setErrorClientes(err.message || 'No se pudieron cargar los clientes de Oracle.')
       })
       .finally(() => {
         if (montado) setCargandoClientes(false)
@@ -401,10 +394,20 @@ function Checkout() {
                           <Form.Text className="text-muted">
                             {cargandoClientes
                               ? 'Cargando clientes registrados en Oracle...'
-                              : fuenteClientes === 'oracle'
-                                ? 'Selecciona el cliente registrado en Oracle para emitir la boleta.'
-                                : 'Selecciona un perfil de cliente Oracle habilitado para facturación.'}
+                              : 'Selecciona el cliente registrado en Oracle para emitir la boleta.'}
                           </Form.Text>
+                          {!cargandoClientes && fuenteClientes === 'error' && (
+                            <Alert variant="danger" className="small mt-2 mb-0">
+                              No se pudieron cargar los clientes: {errorClientes}
+                            </Alert>
+                          )}
+                          {!cargandoClientes && fuenteClientes === 'sin-cliente' && (
+                            <Alert variant="warning" className="small mt-2 mb-0">
+                              {isAdmin || isVendedor
+                                ? 'No hay clientes registrados en Oracle.'
+                                : 'Tu cuenta no está vinculada a un cliente. Pide a un administrador que la vincule para poder comprar.'}
+                            </Alert>
+                          )}
                         </>
                       )}
                     </Form.Group>
@@ -439,7 +442,7 @@ function Checkout() {
                     variant="success"
                     size="lg"
                     className="w-100"
-                    disabled={loading || cargandoClientes}
+                    disabled={loading || cargandoClientes || !customerId}
                   >
                     {loading ? (
                       <>

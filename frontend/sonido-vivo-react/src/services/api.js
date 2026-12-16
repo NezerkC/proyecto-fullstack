@@ -41,49 +41,6 @@ const CATEGORIA_NORMALIZADA_INDEX = Object.entries({
   return acc
 }, {})
 
-export const CLIENTES_ORACLE_SEMILLA = [
-  {
-    id: '1',
-    rut: '15.482.913-4',
-    fullName: 'Carlos Valenzuela Pinto',
-    email: 'carlos.valenzuela@gmail.com',
-    commune: 'Viña del Mar',
-    region: 'Valparaíso',
-  },
-  {
-    id: '2',
-    rut: '18.324.571-K',
-    fullName: 'Valentina Morales Soto',
-    email: 'vale.morales@outlook.com',
-    commune: 'Valparaíso',
-    region: 'Valparaíso',
-  },
-  {
-    id: '3',
-    rut: '19.874.120-2',
-    fullName: 'Matías Lagos Herrera',
-    email: 'matias.lagos@gmail.com',
-    commune: 'Concón',
-    region: 'Valparaíso',
-  },
-  {
-    id: '4',
-    rut: '14.102.345-8',
-    fullName: 'Camila Rojas Benítez',
-    email: 'camila.rojas@vtr.net',
-    commune: 'Quilpué',
-    region: 'Valparaíso',
-  },
-  {
-    id: '5',
-    rut: '20.145.892-1',
-    fullName: 'Ignacio Garrido Ruiz',
-    email: 'ignacio.garrido@gmail.com',
-    commune: 'Viña del Mar',
-    region: 'Valparaíso',
-  },
-]
-
 const SKU_REGEX = /^[A-Z]{1,4}-[A-Z0-9]{2,5}-[A-Z0-9]{2,10}-[0-9]{2}$/
 
 function normalizarTextoClave(valor) {
@@ -364,31 +321,23 @@ export async function agregarResenaProducto(codigo, { cliente, calificacion, com
  * Requiere ROLE_ADMIN o ROLE_VENDEDOR
  */
 export async function obtenerProductos(params = {}) {
-  try {
-    let queryString = ''
-    if (typeof params === 'string') {
-      queryString = params ? (params.startsWith('?') ? params : `?${params}`) : '?size=100'
-    } else {
-      const searchParams = new URLSearchParams({ size: 100, ...params })
-      queryString = `?${searchParams.toString()}`
-    }
-    const endpoint = `/admin/products${queryString}`
-    const response = await apiClient(endpoint)
-
-    const rawList = Array.isArray(response)
-      ? response
-      : Array.isArray(response?.content)
-        ? response.content
-        : []
-
-    if (rawList.length > 0) {
-      return rawList.map(normalizarProducto)
-    }
-    return PRODUCTOS_SONIDO_VIVO.map(normalizarProducto)
-  } catch (error) {
-    console.warn('Fallo al obtener productos de API admin, utilizando fallback local:', error.message)
-    return PRODUCTOS_SONIDO_VIVO.map(normalizarProducto)
+  let queryString = ''
+  if (typeof params === 'string') {
+    queryString = params ? (params.startsWith('?') ? params : `?${params}`) : '?size=100'
+  } else {
+    const searchParams = new URLSearchParams({ size: 100, ...params })
+    queryString = `?${searchParams.toString()}`
   }
+  // Sin respaldo local: si la API falla, el error llega a quien llama para mostrarlo.
+  const response = await apiClient(`/admin/products${queryString}`)
+
+  const rawList = Array.isArray(response)
+    ? response
+    : Array.isArray(response?.content)
+      ? response.content
+      : []
+
+  return rawList.map(normalizarProducto)
 }
 
 /**

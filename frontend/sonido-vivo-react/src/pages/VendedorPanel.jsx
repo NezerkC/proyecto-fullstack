@@ -103,6 +103,13 @@ function VendedorPanel() {
         }
       }
 
+      if (prodsData.status === 'rejected') {
+        setProductos([])
+        setErrorMsg(
+          `No se pudieron cargar los productos: ${prodsData.reason?.message || 'sin respuesta'}`
+        )
+      }
+
       if (clientesData.status === 'fulfilled' && clientesData.value) {
         const loadedClientes = clientesData.value
         setClientes(loadedClientes)
