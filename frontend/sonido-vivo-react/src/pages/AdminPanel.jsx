@@ -126,16 +126,29 @@ function AdminPanel() {
         obtenerClientes(),
       ])
 
+      const errores = []
+
       if (prodsData.status === 'fulfilled' && prodsData.value) {
         setProductos(prodsData.value)
+      } else if (prodsData.status === 'rejected') {
+        setProductos([])
+        errores.push(`productos (${prodsData.reason?.message || 'sin respuesta'})`)
       }
 
       if (metricsData.status === 'fulfilled' && metricsData.value) {
         setMetrics(metricsData.value)
+      } else if (metricsData.status === 'rejected') {
+        errores.push(`métricas (${metricsData.reason?.message || 'sin respuesta'})`)
       }
 
       if (clientesData.status === 'fulfilled' && clientesData.value) {
         setClientes(clientesData.value)
+      } else if (clientesData.status === 'rejected') {
+        errores.push(`clientes (${clientesData.reason?.message || 'sin respuesta'})`)
+      }
+
+      if (errores.length > 0) {
+        setErrorMsg(`No se pudo cargar: ${errores.join(', ')}.`)
       }
     } catch (err) {
       setErrorMsg(err.message || 'Error cargando datos administrativos')
@@ -870,6 +883,13 @@ function AdminPanel() {
                     </tr>
                   </thead>
                   <tbody>
+                    {productos.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="text-center text-muted py-4">
+                          No hay productos
+                        </td>
+                      </tr>
+                    )}
                     {productos.map((prod) => (
                       <tr key={prod.codigo}>
                         <td className="text-nowrap">

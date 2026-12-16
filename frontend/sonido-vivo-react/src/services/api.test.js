@@ -7,6 +7,7 @@ import {
   normalizarProducto,
   obtenerCatalogoPublico,
   obtenerProductoPorCodigo,
+  obtenerProductos,
   registrarUsuario,
 } from './api'
 
@@ -273,5 +274,15 @@ describe('api service: boletas y usuarios', () => {
     const patch = globalThis.fetch.mock.calls[2]
     expect(patch[0]).toBe('/api/v1/admin/users/5/status')
     expect(JSON.parse(patch[1].body)).toEqual({ activo: false })
+  })
+
+  it('obtenerProductos propagates API errors instead of using local products', async () => {
+    globalThis.fetch.mockRejectedValue(new Error('API caída'))
+    await expect(obtenerProductos({ size: 100 })).rejects.toThrow('API caída')
+  })
+
+  it('obtenerProductos returns an empty list when the API returns no products', async () => {
+    globalThis.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+    await expect(obtenerProductos({ size: 100 })).resolves.toEqual([])
   })
 })
