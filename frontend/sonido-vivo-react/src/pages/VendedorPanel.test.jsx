@@ -94,10 +94,37 @@ describe('VendedorPanel por rol', () => {
 
     expect(await screen.findByRole('button', { name: /Nueva Venta POS/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Clientes Oracle/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Cliente Mostrador General/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/Sin clientes disponibles en Oracle/i)).toBeInTheDocument()
 
     await userEvent.setup().click(screen.getByRole('button', { name: /Inventario & Stock/ }))
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Ajustar Stock/ })).toBeInTheDocument()
     })
+  })
+
+  it('excludes inactive customers from POS select and lets admin specify region on customer creation', async () => {
+    const user = userEvent.setup()
+    iniciarSesionComo('ADMIN')
+    mockApi({
+      'GET /admin/products': PRODUCTOS,
+      'GET /admin/customers': [
+        { id: '1', rut: '15.482.913-4', fullName: 'Carlos Activo', commune: 'Viña', region: 'Valparaíso', activo: true },
+        { id: '2', rut: '18.324.571-K', fullName: 'Valentina Inactiva', commune: 'Valparaíso', region: 'Valparaíso', activo: false },
+      ],
+      'GET /boletas': BOLETAS,
+    })
+
+    renderPanel()
+
+    const posSelect = await screen.findByLabelText('Cliente')
+    await waitFor(() => {
+      expect(posSelect).toHaveValue('1')
+    })
+    expect(screen.queryByText(/Valentina Inactiva/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Clientes Oracle/ }))
+    await user.click(screen.getByRole('button', { name: /\+ Nuevo Cliente/ }))
+    expect(screen.getByLabelText('Región')).toHaveValue('Valparaíso')
   })
 })

@@ -17,6 +17,8 @@ public interface CustomerUseCase {
 
     Customer updateCustomer(String customerId, UpdateCustomerCommand command);
 
+    Customer changeCustomerStatus(String customerId, boolean active);
+
     /**
      * Command carrying the attributes required to register a new customer.
      */

@@ -76,15 +76,17 @@ proyecto-fullstack/
 - Al menos **5 GB de RAM** asignados a contenedores (`sonidovivo-oracle` usa `mem_limit: 3584m`).
 - Puertos disponibles en el equipo host: `5173`, `8080`, `1521` y `27017`.
 
-### 2.2. Clonar y levantar los 4 servicios
+### 2.2. Clonar, configurar `.env` y levantar los 4 servicios
 
 ```bash
 git clone https://github.com/NezerkC/proyecto-fullstack.git
 cd proyecto-fullstack
+cp .env.example .env
+# Edita .env y define ADMIN_PASSWORD, VENDEDOR_PASSWORD, CLIENTE_PASSWORD, ORACLE_PASS y JWT_SECRET (>= 32 caracteres)
 docker compose up -d --build
 ```
 
-> No es obligatorio crear un archivo `.env`: `docker-compose.yml` ya trae configurados los valores por defecto. Si quieres personalizar puertos o claves, copia antes `.env.example` a `.env`.
+> **Variables obligatorias en `.env`:** `docker-compose.yml` no incluye contraseñas ni `JWT_SECRET` por defecto. Debes definir `ADMIN_PASSWORD`, `VENDEDOR_PASSWORD`, `CLIENTE_PASSWORD`, `ORACLE_PASS` y `JWT_SECRET` (mínimo 32 caracteres). También puedes ajustar `JWT_ISSUER` (por defecto `sonido-vivo`), `JWT_EXPIRATION_MS` (por defecto `900000`, 15 min) y `JWT_REFRESH_EXPIRATION_MS` (por defecto `604800000`, 7 días).
 
 ### 2.3. Esperar a que las bases de datos queden listas
 
@@ -114,34 +116,34 @@ El sistema estará listo cuando `docker compose ps` muestre:
 
 ### 3.1. URLs y credenciales disponibles
 
-| Servicio / Interfaz | Dirección / Conexión | Credenciales por defecto |
+| Servicio / Interfaz | Dirección / Conexión | Credenciales |
 | :--- | :--- | :--- |
-| **Aplicación Web (React)** | `http://localhost:5173` | Ver usuarios abajo |
-| **Swagger UI (API REST)** | `http://localhost:8080/swagger-ui.html` | Bearer JWT desde `POST /api/v1/auth/login` |
+| **Aplicación Web (React)** | `http://localhost:5173` | Definidas por variables de entorno (`.env`) |
+| **Swagger UI (API REST)** | `http://localhost:8080/swagger-ui.html` | Bearer JWT desde `POST /api/v1/auth/login` (access token 15 min + refresh token en `/api/v1/auth/refresh` y revocación en `/api/v1/auth/logout`) |
 | **Healthcheck Backend** | `http://localhost:8080/actuator/health` | Público |
-| **Oracle Database 23ai** | `localhost:1521/FREEPDB1` | Usuario `sonido_vivo` / Clave `secret` (`SYS` clave `secret`) |
+| **Oracle Database 23ai** | `localhost:1521/FREEPDB1` | Usuario `ORACLE_USER` (`sonido_vivo`) / clave `ORACLE_PASS` definida en `.env` |
 | **MongoDB 7.0** | `mongodb://localhost:27017/sonido_vivo_nosql` | Sin autenticación en modo local |
 
-| Rol de aplicación | Usuario | Contraseña | Vistas habilitadas |
+| Rol de aplicación | Variable de usuario | Variable de contraseña | Vistas habilitadas |
 | :--- | :--- | :--- | :--- |
-| `ROLE_CLIENTE` | `usuario` | `usuario123` | Catálogo (`/productos`), carrito (`/carrito`) y compra (`/checkout`) |
-| `ROLE_VENDEDOR` | `vendedor` | `vendedor123` | Consulta en `/vendedor`: lista y detalle de productos y de boletas (solo lectura en la interfaz) |
-| `ROLE_ADMIN` | `admin` | `admin123` | Panel completo (`/admin`), KPIs MongoDB, liquidaciones Oracle, exportación, CRUD, boletas y mantenedor de usuarios; también conserva el POS en `/vendedor` |
+| `ROLE_CLIENTE` | `CLIENTE_USERNAME` (`usuario`) | `CLIENTE_PASSWORD` (definida en `.env`) | Catálogo (`/productos`), carrito (`/carrito`) y compra (`/checkout`) |
+| `ROLE_VENDEDOR` | `VENDEDOR_USERNAME` (`vendedor`) | `VENDEDOR_PASSWORD` (definida en `.env`) | Consulta en `/vendedor`: lista y detalle de productos y de boletas (solo lectura en la interfaz) |
+| `ROLE_ADMIN` | `ADMIN_USERNAME` (`admin`) | `ADMIN_PASSWORD` (definida en `.env`) | Panel completo (`/admin`), KPIs MongoDB, liquidaciones Oracle, exportación, CRUD, boletas y mantenedor de usuarios; también conserva el POS en `/vendedor` |
 
 ### 3.2. Recorrido guiado sugerido
 
 1. **Compra de cliente (integración MongoDB + Oracle en tiempo real):**
-   - Entra a `http://localhost:5173/login` e inicia sesión con `usuario` / `usuario123` (o compra desde `/productos` -> `/carrito` -> `/checkout`).
+   - Entra a `http://localhost:5173/login` e inicia sesión con tu cuenta de cliente (`CLIENTE_USERNAME` / `CLIENTE_PASSWORD` definidos en `.env`) o compra desde `/productos` -> `/carrito` -> `/checkout`.
    - Al confirmar la compra: el backend descuenta el stock atómicamente en MongoDB (`$inc` con guarda `stock_disponible >= cantidad`) y registra cabecera + detalle en Oracle llamando a `PKG_SONIDO_VIVO.SP_REGISTRAR_VENTA`. Si Oracle falla, el backend compensa el stock en MongoDB.
 2. **Operación de caja / POS (`/vendedor`):**
-   - Inicia sesión con `vendedor` / `vendedor123` y navega a `http://localhost:5173/vendedor`: solo puede consultar productos (con enlace al detalle) y la lista y el detalle de boletas. El registro de ventas, el ajuste de stock y el alta de clientes quedan para `admin`.
+   - Inicia sesión con tu cuenta de vendedor (`VENDEDOR_USERNAME` / `VENDEDOR_PASSWORD`) y navega a `http://localhost:5173/vendedor`: solo puede consultar productos (con enlace al detalle) y la lista y el detalle de boletas. El registro de ventas, el ajuste de stock y el alta de clientes quedan para `admin`.
    - Un `CLIENTE` ve su historial en `http://localhost:5173/mis-boletas` (el backend devuelve solo sus boletas).
 3. **Panel Administrativo y Liquidaciones Oracle (`/admin`):**
-   - Inicia sesión con `admin` / `admin123` en `http://localhost:5173/admin`.
+   - Inicia sesión con tu cuenta de administrador (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) en `http://localhost:5173/admin`.
    - Las pestañas **Boletas y Órdenes** (`GET /api/v1/boletas`) y **Usuarios y Roles** (`/api/v1/admin/users`: alta, edición de rol y activación o desactivación) completan la gestión.
    - Revisa las métricas calculadas por el pipeline `$aggregate` de MongoDB, prueba `Exportar CSV / PDF / JSON` (`GET /api/v1/admin/dashboard/export`), ejecuta ajustes masivos de precios/stock y abre la pestaña de **Liquidaciones Oracle** para invocar `PKG_SONIDO_VIVO.SP_LIQUIDAR_CLIENTES`.
 4. **Probar endpoints en Swagger (`http://localhost:8080/swagger-ui.html`):**
-   - Ejecuta `POST /api/v1/auth/login` con `admin` / `admin123`, copia el `token` JWT y pulsa **Authorize** (`Bearer <token>`).
+   - Ejecuta `POST /api/v1/auth/login` con tus credenciales de administrador, copia el `token` JWT (y `refreshToken` para probar `POST /api/v1/auth/refresh` y `POST /api/v1/auth/logout`) y pulsa **Authorize** (`Bearer <token>`).
    - Prueba por ejemplo `POST /api/v1/admin/operations/liquidations` o `GET /api/v1/admin/dashboard/metrics`.
 
 ---

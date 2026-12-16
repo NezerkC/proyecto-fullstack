@@ -160,4 +160,45 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('auth-user')).toHaveTextContent('nuevo_cliente')
     })
   })
+
+  it('keeps session alive when access token is expired if a refreshToken is stored, and revokes on logout', async () => {
+    const user = userEvent.setup()
+    const expiredAccess = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) - 60,
+    })
+    localStorage.setItem('token', expiredAccess)
+    localStorage.setItem('refreshToken', 'rt-active-123')
+    localStorage.setItem('usuario', JSON.stringify({ username: 'admin', roles: ['ROLE_ADMIN'] }))
+
+    globalThis.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 204,
+      json: async () => null,
+    })
+
+    render(
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>
+    )
+
+    expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated')
+    expect(screen.getByTestId('auth-expired')).toHaveTextContent('active')
+
+    await user.click(screen.getByText('DoLogout'))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('anonymous')
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        '/api/v1/auth/logout',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ refreshToken: 'rt-active-123' }),
+        })
+      )
+    })
+    expect(localStorage.getItem('refreshToken')).toBeNull()
+  })
 })

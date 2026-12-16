@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import {
+  AUTH_SESSION_REFRESHED_EVENT,
   AUTH_UNAUTHORIZED_EVENT,
+  cerrarSesionUsuario,
   loginUsuario,
   registrarUsuario,
 } from '../services/api'
@@ -15,10 +17,20 @@ const MAX_TIMEOUT_MS = 2_147_483_647
 
 function readStoredSession() {
   const storedToken = localStorage.getItem('token') || ''
-  if (!storedToken || isTokenExpired(storedToken)) {
+  const storedRefreshToken = localStorage.getItem('refreshToken') || ''
+
+  if (!storedToken) {
     localStorage.removeItem('token')
+    localStorage.removeItem('refreshToken')
     localStorage.removeItem('usuario')
-    return { token: '', usuario: null, expiredOnHydrate: Boolean(storedToken) }
+    return { token: '', refreshToken: '', usuario: null, expiredOnHydrate: false }
+  }
+
+  if (isTokenExpired(storedToken) && !storedRefreshToken) {
+    localStorage.removeItem('token')
+    localStorage.removeItem('refreshToken')
+    localStorage.removeItem('usuario')
+    return { token: '', refreshToken: '', usuario: null, expiredOnHydrate: true }
   }
 
   let storedUser = null
@@ -35,21 +47,34 @@ function readStoredSession() {
     storedUser = extractUserFromToken(storedToken)
   }
 
-  return { token: storedToken, usuario: storedUser, expiredOnHydrate: false }
+  return {
+    token: storedToken,
+    refreshToken: storedRefreshToken,
+    usuario: storedUser,
+    expiredOnHydrate: false,
+  }
 }
 
 export function AuthProvider({ children }) {
   const [initialSession] = useState(() => readStoredSession())
   const [token, setToken] = useState(initialSession.token)
+  const [refreshToken, setRefreshToken] = useState(initialSession.refreshToken)
   const [usuario, setUsuario] = useState(initialSession.usuario)
   const [sessionExpired, setSessionExpired] = useState(initialSession.expiredOnHydrate)
 
-  const logout = useCallback(({ expired = false } = {}) => {
+  const logout = useCallback(({ expired = false, skipServerLogout = false } = {}) => {
+    const currentRefreshToken = localStorage.getItem('refreshToken') || ''
     setToken('')
+    setRefreshToken('')
     setUsuario(null)
     setSessionExpired(Boolean(expired))
     localStorage.removeItem('token')
+    localStorage.removeItem('refreshToken')
     localStorage.removeItem('usuario')
+
+    if (!skipServerLogout && currentRefreshToken) {
+      void cerrarSesionUsuario(currentRefreshToken)
+    }
   }, [])
 
   const clearSessionExpired = useCallback(() => {
@@ -65,6 +90,14 @@ export function AuthProvider({ children }) {
   }, [token])
 
   useEffect(() => {
+    if (refreshToken) {
+      localStorage.setItem('refreshToken', refreshToken)
+    } else {
+      localStorage.removeItem('refreshToken')
+    }
+  }, [refreshToken])
+
+  useEffect(() => {
     if (usuario) {
       localStorage.setItem('usuario', JSON.stringify(usuario))
     } else {
@@ -72,12 +105,12 @@ export function AuthProvider({ children }) {
     }
   }, [usuario])
 
-  // Verificar expiración de JWT y programar cierre de sesión automático
+  // Solo cerrar sesión por expiración local del access token cuando NO existe refreshToken
   useEffect(() => {
-    if (!token) return undefined
+    if (!token || refreshToken) return undefined
 
     if (isTokenExpired(token)) {
-      logout({ expired: true })
+      logout({ expired: true, skipServerLogout: true })
       return undefined
     }
 
@@ -85,16 +118,38 @@ export function AuthProvider({ children }) {
     if (remainingMs === null) return undefined
 
     const timerId = window.setTimeout(() => {
-      logout({ expired: true })
+      logout({ expired: true, skipServerLogout: true })
     }, Math.min(remainingMs, MAX_TIMEOUT_MS))
 
     return () => window.clearTimeout(timerId)
-  }, [token, logout])
+  }, [token, refreshToken, logout])
 
-  // Escuchar eventos globales de HTTP 401 disparados por api.js
+  // Sincronizar estado cuando apiClient renueva automáticamente la sesión con /auth/refresh
+  useEffect(() => {
+    const handleRefreshed = (event) => {
+      const detail = event?.detail || {}
+      if (detail.token) {
+        setToken(detail.token)
+      }
+      if (detail.refreshToken !== undefined) {
+        setRefreshToken(detail.refreshToken || '')
+      }
+      if (detail.usuario) {
+        setUsuario(detail.usuario)
+      }
+      setSessionExpired(false)
+    }
+
+    window.addEventListener(AUTH_SESSION_REFRESHED_EVENT, handleRefreshed)
+    return () => {
+      window.removeEventListener(AUTH_SESSION_REFRESHED_EVENT, handleRefreshed)
+    }
+  }, [])
+
+  // Escuchar eventos globales de fallo definitivo de sesión (401 tras fallar la renovación)
   useEffect(() => {
     const handleUnauthorized = () => {
-      logout({ expired: true })
+      logout({ expired: true, skipServerLogout: true })
     }
 
     window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized)
@@ -115,6 +170,7 @@ export function AuthProvider({ children }) {
       }
       setSessionExpired(false)
       setToken(res.token)
+      setRefreshToken(res.refreshToken || '')
       setUsuario(userObj)
       return { success: true, user: userObj }
     }
@@ -133,6 +189,7 @@ export function AuthProvider({ children }) {
       }
       setSessionExpired(false)
       setToken(res.token)
+      setRefreshToken(res.refreshToken || '')
       setUsuario(userObj)
       return { success: true, authenticated: true, user: userObj, data: res }
     }
@@ -148,10 +205,11 @@ export function AuthProvider({ children }) {
   const isAdmin = hasRole('ROLE_ADMIN')
   const isVendedor = hasRole('ROLE_VENDEDOR')
   const isCliente = hasRole('ROLE_CLIENTE')
-  const isAuthenticated = Boolean(token) && !isTokenExpired(token)
+  const isAuthenticated = Boolean(token) && (Boolean(refreshToken) || !isTokenExpired(token))
 
   const value = {
     token,
+    refreshToken,
     usuario,
     isAuthenticated,
     sessionExpired,

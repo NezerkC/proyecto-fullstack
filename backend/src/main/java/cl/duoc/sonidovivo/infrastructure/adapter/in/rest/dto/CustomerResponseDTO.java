@@ -14,7 +14,8 @@ public record CustomerResponseDTO(
         String email,
         String phone,
         String commune,
-        String region
+        String region,
+        boolean activo
 ) {
 
     public static CustomerResponseDTO fromDomain(Customer customer) {
@@ -27,7 +28,8 @@ public record CustomerResponseDTO(
                 customer.getEmail().value(),
                 customer.getPhone(),
                 customer.getCommune(),
-                customer.getRegion()
+                customer.getRegion(),
+                customer.isActive()
         );
     }
 }

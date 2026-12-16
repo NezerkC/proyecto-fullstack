@@ -12,6 +12,7 @@ import Contacto from './pages/Contacto'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import MisBoletas from './pages/MisBoletas'
+import NoAutorizado from './pages/NoAutorizado'
 import Nosotros from './pages/Nosotros'
 import ProductoDetalle from './pages/ProductoDetalle'
 import Productos from './pages/Productos'
@@ -29,7 +30,7 @@ function ProtectedAdminRoute({ children }) {
   const { isAuthenticated, isAdmin } = useAuth()
   const location = useLocation()
   if (!isAuthenticated) return <Navigate to="/login" state={{ from: location }} replace />
-  if (!isAdmin) return <Navigate to="/" replace />
+  if (!isAdmin) return <Navigate to="/no-autorizado" state={{ from: location }} replace />
   return children
 }
 
@@ -37,7 +38,7 @@ function ProtectedVendedorRoute({ children }) {
   const { isAuthenticated, isVendedor, isAdmin } = useAuth()
   const location = useLocation()
   if (!isAuthenticated) return <Navigate to="/login" state={{ from: location }} replace />
-  if (!isVendedor && !isAdmin) return <Navigate to="/" replace />
+  if (!isVendedor && !isAdmin) return <Navigate to="/no-autorizado" state={{ from: location }} replace />
   return children
 }
 
@@ -59,6 +60,7 @@ function AppRoutes() {
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/login" element={<Login />} />
           <Route path="/registro" element={<Registro />} />
+          <Route path="/no-autorizado" element={<NoAutorizado />} />
           <Route
             path="/mis-boletas"
             element={

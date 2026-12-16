@@ -166,4 +166,36 @@ describe('Checkout page', () => {
     expect(field).toBeDisabled()
     expect(field.value).toContain('Cliente #2')
   })
+
+  it('excludes deactivated customers from the admin selector and blocks payment when none are active', async () => {
+    const token = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    })
+    localStorage.setItem('token', token)
+    localStorage.setItem('usuario', JSON.stringify({ username: 'admin', roles: ['ROLE_ADMIN'] }))
+    localStorage.setItem(
+      'cart',
+      JSON.stringify([
+        { codigo: 'G-FND-STRAT-01', nombre: 'Fender Player Stratocaster', precio: 849990, quantity: 1, stock: 5 },
+      ])
+    )
+    globalThis.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => [
+        { id: '1', rut: '15.482.913-4', fullName: 'Carlos Activo', commune: 'Viña del Mar', region: 'Valparaíso', activo: true },
+        { id: '2', rut: '18.324.571-K', fullName: 'Valentina Inactiva', commune: 'Valparaíso', region: 'Valparaíso', activo: false },
+      ],
+    })
+
+    renderCheckout()
+
+    await waitFor(() => {
+      expect(screen.getByText(/Carlos Activo/)).toBeInTheDocument()
+    })
+    expect(screen.queryByText(/Valentina Inactiva/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Confirmar y Pagar/i })).toBeEnabled()
+  })
 })

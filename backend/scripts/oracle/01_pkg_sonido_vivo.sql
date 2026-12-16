@@ -63,6 +63,10 @@ CREATE SEQUENCE IF NOT EXISTS seq_auditoria
 CREATE SEQUENCE IF NOT EXISTS seq_usuario
     START WITH 4 INCREMENT BY 1 NOCACHE NOCYCLE;
 
+-- Secuencia para refresh tokens.
+CREATE SEQUENCE IF NOT EXISTS seq_refresh_token
+    START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+
 -- -----------------------------------------------------------------------------
 -- 3. Tablas relacionales
 -- -----------------------------------------------------------------------------
@@ -77,12 +81,30 @@ CREATE TABLE IF NOT EXISTS cliente (
     comuna       VARCHAR2(100) DEFAULT 'Viña del Mar' NOT NULL,
     region       VARCHAR2(100) DEFAULT 'Valparaíso' NOT NULL,
     tipo_cliente VARCHAR2(20)  DEFAULT 'ESTANDAR' NOT NULL,
+    activo       CHAR(1)       DEFAULT 'S' NOT NULL,
     CONSTRAINT pk_cliente PRIMARY KEY (id_cliente),
     CONSTRAINT un_cli_rut UNIQUE (rut),
     CONSTRAINT un_cli_email UNIQUE (email),
     CONSTRAINT chk_cli_tipo
-        CHECK (tipo_cliente IN ('ESTANDAR', 'FRECUENTE', 'PREMIUM'))
+        CHECK (tipo_cliente IN ('ESTANDAR', 'FRECUENTE', 'PREMIUM')),
+    CONSTRAINT chk_cli_activo
+        CHECK (activo IN ('S', 'N'))
 );
+
+DECLARE
+    v_col NUMBER;
+BEGIN
+    SELECT COUNT(*) INTO v_col
+    FROM all_tab_columns
+    WHERE owner = 'SONIDO_VIVO'
+      AND table_name = 'CLIENTE'
+      AND column_name = 'ACTIVO';
+
+    IF v_col = 0 THEN
+        EXECUTE IMMEDIATE 'ALTER TABLE sonido_vivo.cliente ADD (activo CHAR(1) DEFAULT ''S'' NOT NULL, CONSTRAINT chk_cli_activo CHECK (activo IN (''S'', ''N'')))';
+    END IF;
+END;
+/
 
 -- -----------------------------------------------------------------------------
 -- 3.1. USUARIOS DEL SISTEMA
@@ -106,6 +128,23 @@ CREATE TABLE IF NOT EXISTS usuario (
         CHECK (role IN ('ADMIN', 'VENDEDOR', 'CLIENTE')),
     CONSTRAINT chk_usuario_activo
         CHECK (activo IN ('S', 'N'))
+);
+
+-- -----------------------------------------------------------------------------
+-- 3.2. REFRESH TOKENS (SOLO HASH SHA-256 PARA ROTACION Y REVOCACION)
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS refresh_token (
+    id          NUMBER(10)     NOT NULL,
+    username    VARCHAR2(50)   NOT NULL,
+    token_hash  VARCHAR2(64)   NOT NULL,
+    expira_en   TIMESTAMP      NOT NULL,
+    revocado    CHAR(1) DEFAULT 'N' NOT NULL,
+    creado_en   TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL,
+    CONSTRAINT pk_refresh_token PRIMARY KEY (id),
+    CONSTRAINT un_refresh_token_hash UNIQUE (token_hash),
+    CONSTRAINT chk_refresh_token_revocado
+        CHECK (revocado IN ('S', 'N'))
 );
 
 CREATE TABLE IF NOT EXISTS venta (

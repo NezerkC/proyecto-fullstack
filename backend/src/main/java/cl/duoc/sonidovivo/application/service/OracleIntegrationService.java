@@ -115,9 +115,12 @@ public class OracleIntegrationService implements OracleIntegrationUseCase {
     }
 
     private void requireExistingCustomer(String customerId) {
-        customerRepositoryPort.findById(customerId)
+        var customer = customerRepositoryPort.findById(customerId)
                 .orElseThrow(() -> new CustomerNotFoundException(
                         "Customer not found with id: " + customerId
                 ));
+        if (!customer.isActive()) {
+            throw new InvalidDomainDataException("Customer is inactive: " + customerId);
+        }
     }
 }

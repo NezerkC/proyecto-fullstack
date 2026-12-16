@@ -2,7 +2,8 @@
 CREATE TABLE cliente (
     id_cliente NUMBER(6) PRIMARY KEY, rut VARCHAR2(12) NOT NULL, nombres VARCHAR2(100) NOT NULL,
     apellidos VARCHAR2(100) NOT NULL, email VARCHAR2(254) NOT NULL, telefono VARCHAR2(25) NOT NULL,
-    comuna VARCHAR2(100) NOT NULL, region VARCHAR2(100) NOT NULL
+    comuna VARCHAR2(100) NOT NULL, region VARCHAR2(100) NOT NULL,
+    activo CHAR(1) DEFAULT 'S' NOT NULL
 );
 CREATE TABLE venta (
     id_venta NUMBER(8) PRIMARY KEY, nro_boleta NUMBER(8) NOT NULL, fecha_venta DATE NOT NULL,
@@ -15,8 +16,8 @@ CREATE TABLE detalle_venta (
     precio_unitario NUMBER(10) NOT NULL, subtotal_linea NUMBER(10) NOT NULL
 );
 
-INSERT INTO cliente VALUES (1, '15.482.913-4', 'Carlos', 'Valenzuela Pinto', 'c@correo.cl', '+56911111111', 'Viña del Mar', 'Valparaíso');
-INSERT INTO cliente VALUES (2, '18.324.571-K', 'Valentina', 'Morales Soto', 'v@correo.cl', '+56922222222', 'Valparaíso', 'Valparaíso');
+INSERT INTO cliente VALUES (1, '15.482.913-4', 'Carlos', 'Valenzuela Pinto', 'c@correo.cl', '+56911111111', 'Viña del Mar', 'Valparaíso', 'S');
+INSERT INTO cliente VALUES (2, '18.324.571-K', 'Valentina', 'Morales Soto', 'v@correo.cl', '+56922222222', 'Valparaíso', 'Valparaíso', 'N');
 
 INSERT INTO venta VALUES (1001, 5001, TIMESTAMP '2026-11-28 09:00:00', 1, 300000, 0, 300000, 'LIQUIDADA');
 INSERT INTO venta VALUES (1002, 5002, TIMESTAMP '2026-11-29 12:30:00', 2, 45000, 0, 45000, 'PENDIENTE');

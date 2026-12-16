@@ -24,11 +24,14 @@ import cl.duoc.sonidovivo.application.port.in.OracleIntegrationUseCase;
 import cl.duoc.sonidovivo.application.port.in.ProductUseCase;
 import cl.duoc.sonidovivo.application.port.in.ProductUseCase.CreateProductCommand;
 import cl.duoc.sonidovivo.application.port.in.ReceiptQueryUseCase;
+import cl.duoc.sonidovivo.application.port.in.RefreshTokenUseCase;
+import cl.duoc.sonidovivo.application.port.in.RefreshTokenUseCase.RotatedRefreshToken;
 import cl.duoc.sonidovivo.application.port.in.UserManagementUseCase;
 import cl.duoc.sonidovivo.domain.exception.CustomerNotFoundException;
 import cl.duoc.sonidovivo.domain.exception.DuplicateProductCodeException;
 import cl.duoc.sonidovivo.domain.exception.DuplicateUserException;
 import cl.duoc.sonidovivo.domain.exception.InsufficientStockException;
+import cl.duoc.sonidovivo.domain.exception.InvalidRefreshTokenException;
 import cl.duoc.sonidovivo.domain.exception.ProductNotFoundException;
 import cl.duoc.sonidovivo.domain.exception.UserNotFoundException;
 import cl.duoc.sonidovivo.domain.model.Category;
@@ -101,6 +104,8 @@ class AdminApiWebTest {
     private ReceiptQueryUseCase receiptQueryUseCase;
     @MockitoBean
     private UserManagementUseCase userManagementUseCase;
+    @MockitoBean
+    private RefreshTokenUseCase refreshTokenUseCase;
 
     // ---------------------------------------------------------------- helpers
 
@@ -159,19 +164,88 @@ class AdminApiWebTest {
             {"codigo":"G-FND-STRAT-01","nombre":"Fender Stratocaster","categoria":"Cuerdas",
              "precioClp":899990,"stockDisponible":5,"especificaciones":{"marca":"Fender"},"tags":["guitarra"]}""";
 
-    // ============================================================ T06: login
+    // ============================================================ T06: login, refresh & logout
 
     @Test
-    void loginWithValidCredentialsReturnsBearerToken() throws Exception {
+    void loginWithValidCredentialsReturnsBearerAndRefreshToken() throws Exception {
+        when(refreshTokenUseCase.issueRefreshToken("admin")).thenReturn("opaque-refresh-token-1");
+
         mvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"admin\",\"password\":\"S3cret-test-pass\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").value("opaque-refresh-token-1"))
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.username").value("admin"))
                 .andExpect(jsonPath("$.roles[0]").value("ROLE_ADMIN"))
                 .andExpect(jsonPath("$.expiresInMs").value(3_600_000));
+    }
+
+    @Test
+    void refreshWithValidTokenRotatesAndReturnsNewTokenPair() throws Exception {
+        when(refreshTokenUseCase.rotateRefreshToken("opaque-refresh-token-1"))
+                .thenReturn(new RotatedRefreshToken("admin", "opaque-refresh-token-2"));
+
+        mvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"opaque-refresh-token-1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").value("opaque-refresh-token-2"))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.username").value("admin"))
+                .andExpect(jsonPath("$.roles[0]").value("ROLE_ADMIN"));
+    }
+
+    @Test
+    void refreshWithUsedExpiredOrRevokedTokenReturns401() throws Exception {
+        when(refreshTokenUseCase.rotateRefreshToken("revoked-token"))
+                .thenThrow(new InvalidRefreshTokenException("Refresh token has already been used or revoked"));
+
+        mvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"revoked-token\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.path").value("/api/v1/auth/refresh"));
+    }
+
+    @Test
+    void refreshWithBlankTokenReturns400() throws Exception {
+        mvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.refreshToken").exists());
+    }
+
+    @Test
+    void logoutRevokesRefreshTokenAndReturns204() throws Exception {
+        mvc.perform(post("/api/v1/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"opaque-refresh-token-1\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(refreshTokenUseCase).revokeRefreshToken("opaque-refresh-token-1");
+    }
+
+    @Test
+    void tokenWithDifferentIssuerReturns401OnProtectedEndpoint() throws Exception {
+        JwtService foreignIssuerJwt = new JwtService(
+                "test-only-hmac-sha256-secret-key-minimum-32-bytes-sonidovivo",
+                3_600_000,
+                "foreign-issuer"
+        );
+        String foreignToken = foreignIssuerJwt.generateToken(
+                "admin",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
+        );
+
+        mvc.perform(get("/api/v1/admin/customers")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + foreignToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
     }
 
     @Test
@@ -561,7 +635,25 @@ class AdminApiWebTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer())
                         .contentType(MediaType.APPLICATION_JSON).content(CUSTOMER_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.firstName").value("Ana"));
+                .andExpect(jsonPath("$.firstName").value("Ana"))
+                .andExpect(jsonPath("$.activo").value(true));
+    }
+
+    @Test
+    void updateCustomerStatusUpdatesActivoFlag() throws Exception {
+        Customer inactive = Customer.reconstitute(
+                "7", "12.345.678-5", "Ana", "Perez",
+                EmailAddress.of("ana@correo.cl"), "+56911112222", "Santiago", "Metropolitana", false
+        );
+        when(customerUseCase.changeCustomerStatus("7", false)).thenReturn(inactive);
+
+        mvc.perform(patch("/api/v1/admin/customers/7/status")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activo\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value("7"))
+                .andExpect(jsonPath("$.activo").value(false));
     }
 
     // ============================================================ T07: dashboard and operations
@@ -900,6 +992,12 @@ class AdminApiWebTest {
                         .content(CUSTOMER_JSON))
                 .andExpect(status().isForbidden());
 
+        mvc.perform(patch("/api/v1/admin/customers/7/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activo\":false}"))
+                .andExpect(status().isForbidden());
+
         // Forbidden: POS sales, discount, liquidations
         mvc.perform(post("/api/v1/admin/operations/sales")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + vendedorToken())
@@ -1063,12 +1161,14 @@ class AdminApiWebTest {
     void publicRegisterCreatesClienteAccountAndReturnsJwt() throws Exception {
         UserAccount created = sampleUser(4L, "musico", UserRole.CLIENTE, true);
         when(userManagementUseCase.registerCustomerUser(any())).thenReturn(created);
+        when(refreshTokenUseCase.issueRefreshToken("musico")).thenReturn("opaque-register-refresh");
 
         mvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"musico\",\"email\":\"musico@sonidovivo.cl\",\"password\":\"secreto123\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").value("opaque-register-refresh"))
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.username").value("musico"))
                 .andExpect(jsonPath("$.roles[0]").value("ROLE_CLIENTE"));

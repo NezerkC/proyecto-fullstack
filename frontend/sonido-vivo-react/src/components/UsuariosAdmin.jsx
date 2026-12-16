@@ -250,12 +250,16 @@ function UsuariosAdmin() {
           <Modal.Body>
             {modalError && <Alert variant="danger">{modalError}</Alert>}
 
-            {!editando && (
-              <Form.Group className="mb-3" controlId="usrUsername">
-                <Form.Label>Nombre de usuario</Form.Label>
-                <Form.Control value={form.username} onChange={handleChange('username')} autoComplete="off" />
-              </Form.Group>
-            )}
+            <Form.Group className="mb-3" controlId="usrUsername">
+              <Form.Label>Nombre de usuario</Form.Label>
+              <Form.Control
+                value={form.username}
+                onChange={handleChange('username')}
+                autoComplete="off"
+                disabled={Boolean(editando)}
+                readOnly={Boolean(editando)}
+              />
+            </Form.Group>
 
             <Form.Group className="mb-3" controlId="usrEmail">
               <Form.Label>Correo electrónico</Form.Label>

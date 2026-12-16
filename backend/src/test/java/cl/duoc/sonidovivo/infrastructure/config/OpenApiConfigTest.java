@@ -75,6 +75,13 @@ class OpenApiConfigTest {
     @DisplayName("SecurityFilterChain allows OpenAPI/Swagger endpoints while protecting admin routes")
     void testSwaggerEndpointsArePermittedAndAdminRoutesRequireAuth() throws Exception {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(
+                    new org.springframework.core.env.MapPropertySource("test-security", java.util.Map.of(
+                            "app.security.admin-password", "test-admin-secret",
+                            "app.security.vendedor-password", "test-vendedor-secret",
+                            "app.security.cliente-password", "test-cliente-secret"
+                    ))
+            );
             context.register(TestSecurityContextConfig.class);
             context.refresh();
 

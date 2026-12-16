@@ -315,9 +315,15 @@ async function runSuite() {
     console.log(`\n[Suite 5/7] Validating Admin Login & Dashboard Metrics`)
     await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' })
 
-    // Quick Admin Login
-    console.log(`  ... Triggering quick login as ROLE_ADMIN (admin / admin123)`)
-    await page.click('button:has-text("admin / admin123")')
+    // Admin Login via form (credentials provided by environment variables)
+    const adminPassword = process.env.E2E_ADMIN_PASSWORD || process.env.ADMIN_PASSWORD
+    if (!adminPassword) {
+      throw new Error('Define E2E_ADMIN_PASSWORD o ADMIN_PASSWORD para ejecutar las pruebas E2E autenticadas')
+    }
+    console.log(`  ... Submitting login form as ROLE_ADMIN`)
+    await page.fill('#loginUsername', process.env.E2E_ADMIN_USERNAME || 'admin')
+    await page.fill('#loginPassword', adminPassword)
+    await page.click('button[type="submit"]')
 
     // Wait for navigation to /admin
     await page.waitForURL('**/admin', { timeout: 15000 })
@@ -465,9 +471,15 @@ async function runSuite() {
     }
 
     // VENDEDOR: solo lectura
+    const vendedorPassword = process.env.E2E_VENDEDOR_PASSWORD || process.env.VENDEDOR_PASSWORD
+    if (!vendedorPassword) {
+      throw new Error('Define E2E_VENDEDOR_PASSWORD o VENDEDOR_PASSWORD para probar ROLE_VENDEDOR')
+    }
     await page.evaluate(() => localStorage.clear())
     await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' })
-    await page.click('button:has-text("vendedor / vendedor123")')
+    await page.fill('#loginUsername', process.env.E2E_VENDEDOR_USERNAME || 'vendedor')
+    await page.fill('#loginPassword', vendedorPassword)
+    await page.click('button[type="submit"]')
     await page.waitForURL('**/vendedor', { timeout: 15000 })
     await page.waitForSelector('button:has-text("Inventario & Stock")', { timeout: 10000 })
     const vendedorWrites = await page.$$(
@@ -483,26 +495,32 @@ async function runSuite() {
     logPass(`ROLE_VENDEDOR can open the Boletas y Órdenes list`)
 
     await page.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' })
-    if (new URL(page.url()).pathname === '/') {
-      logPass(`ROLE_VENDEDOR is redirected from /admin to /`)
+    if (new URL(page.url()).pathname === '/no-autorizado') {
+      logPass(`ROLE_VENDEDOR is redirected from /admin to /no-autorizado`)
     } else {
-      logFail(`ROLE_VENDEDOR reached ${page.url()} instead of being redirected`)
+      logFail(`ROLE_VENDEDOR reached ${page.url()} instead of /no-autorizado`)
     }
 
     // CLIENTE: historial propio y sin acceso a paneles
+    const clientePassword = process.env.E2E_CLIENTE_PASSWORD || process.env.CLIENTE_PASSWORD
+    if (!clientePassword) {
+      throw new Error('Define E2E_CLIENTE_PASSWORD o CLIENTE_PASSWORD para probar ROLE_CLIENTE')
+    }
     await page.evaluate(() => localStorage.clear())
     await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' })
-    await page.click('button:has-text("usuario / usuario123")')
+    await page.fill('#loginUsername', process.env.E2E_CLIENTE_USERNAME || 'usuario')
+    await page.fill('#loginPassword', clientePassword)
+    await page.click('button[type="submit"]')
     await page.waitForURL((url) => url.pathname === '/', { timeout: 15000 })
     await page.goto(`${BASE_URL}/mis-boletas`, { waitUntil: 'networkidle' })
     await page.waitForSelector('h1:has-text("Mis Boletas")', { timeout: 10000 })
     logPass(`ROLE_CLIENTE can open /mis-boletas`)
     for (const ruta of ['/vendedor', '/admin']) {
       await page.goto(`${BASE_URL}${ruta}`, { waitUntil: 'networkidle' })
-      if (new URL(page.url()).pathname === '/') {
-        logPass(`ROLE_CLIENTE is redirected from ${ruta} to /`)
+      if (new URL(page.url()).pathname === '/no-autorizado') {
+        logPass(`ROLE_CLIENTE is redirected from ${ruta} to /no-autorizado`)
       } else {
-        logFail(`ROLE_CLIENTE reached ${page.url()} instead of being redirected from ${ruta}`)
+        logFail(`ROLE_CLIENTE reached ${page.url()} instead of /no-autorizado from ${ruta}`)
       }
     }
 
