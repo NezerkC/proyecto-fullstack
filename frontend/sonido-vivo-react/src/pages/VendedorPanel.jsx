@@ -69,7 +69,7 @@ function VendedorPanel() {
 
   // Formulario Venta POS
   const [ventaPOS, setVentaPOS] = useState({
-    customerId: '1',
+    customerId: '',
     productCode: '',
     quantity: '1',
     unitPriceClp: 0,
@@ -84,6 +84,8 @@ function VendedorPanel() {
         obtenerProductos(),
         puedeEscribir ? obtenerClientes() : Promise.resolve(null),
       ])
+
+      const fallas = []
 
       if (prodsData.status === 'fulfilled' && prodsData.value) {
         setProductos(prodsData.value)
@@ -105,9 +107,7 @@ function VendedorPanel() {
 
       if (prodsData.status === 'rejected') {
         setProductos([])
-        setErrorMsg(
-          `No se pudieron cargar los productos: ${prodsData.reason?.message || 'sin respuesta'}`
-        )
+        fallas.push(`productos (${prodsData.reason?.message || 'sin respuesta'})`)
       }
 
       if (clientesData.status === 'fulfilled' && clientesData.value) {
@@ -119,8 +119,16 @@ function VendedorPanel() {
             return exists ? prev : { ...prev, customerId: String(loadedClientes[0].id) }
           })
         } else {
-          setVentaPOS((prev) => ({ ...prev, customerId: '1' }))
+          setVentaPOS((prev) => ({ ...prev, customerId: '' }))
         }
+      } else if (clientesData.status === 'rejected') {
+        setClientes([])
+        setVentaPOS((prev) => ({ ...prev, customerId: '' }))
+        fallas.push(`clientes (${clientesData.reason?.message || 'sin respuesta'})`)
+      }
+
+      if (fallas.length > 0) {
+        setErrorMsg(`No se pudo cargar: ${fallas.join('; ')}`)
       }
     } catch (err) {
       setErrorMsg(err.message || 'Error cargando datos')
@@ -372,9 +380,10 @@ function VendedorPanel() {
                             setVentaPOS({ ...ventaPOS, customerId: e.target.value })
                           }
                           required
+                          disabled={clientes.length === 0}
                         >
                           {clientes.length === 0 && (
-                            <option value="1">Cliente Mostrador General (ID: 1)</option>
+                            <option value="">Sin clientes disponibles en Oracle</option>
                           )}
                           {clientes.map((c) => (
                             <option key={c.id} value={c.id}>
@@ -455,7 +464,7 @@ function VendedorPanel() {
                     variant="success"
                     size="lg"
                     className="w-100 fw-bold"
-                    disabled={loading || !ventaPOS.productCode}
+                    disabled={loading || !ventaPOS.productCode || !ventaPOS.customerId}
                   >
                     {loading ? (
                       <>

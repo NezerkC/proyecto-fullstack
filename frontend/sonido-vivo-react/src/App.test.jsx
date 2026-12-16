@@ -82,4 +82,32 @@ describe('App routing & access guards', () => {
       expect(screen.getByText(/Instrumentos Destacados/i)).toBeInTheDocument()
     })
   })
+
+  it('redirects user back to /login when token refresh fails on a protected route', async () => {
+    const expired = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) - 30,
+    })
+    localStorage.setItem('token', expired)
+    localStorage.setItem('refreshToken', 'rt-expired')
+    localStorage.setItem('usuario', JSON.stringify({ username: 'admin', roles: ['ROLE_ADMIN'] }))
+
+    globalThis.fetch.mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ message: 'Refresh token has expired' }),
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <App />
+      </MemoryRouter>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Acceso a Sonido Vivo')).toBeInTheDocument()
+    })
+    expect(screen.getByText(/Tu sesión expiró/i)).toBeInTheDocument()
+  })
 })

@@ -4,6 +4,7 @@ import { extractUserFromToken, isTokenExpired } from '../utils/jwt'
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
 export const AUTH_UNAUTHORIZED_EVENT = 'sonidovivo:unauthorized'
+export const AUTH_SESSION_REFRESHED_EVENT = 'sonidovivo:session-refreshed'
 
 export const CATEGORIAS_CATALOGO = [
   'Cuerdas',
@@ -57,9 +58,16 @@ export function homologarCategoria(categoria) {
   return CATEGORIA_NORMALIZADA_INDEX[clave] || categoria
 }
 
-function notificarSesionExpirada(endpoint, message) {
+let refreshPromise = null
+
+function limpiarSesionEnStorage() {
   localStorage.removeItem('token')
+  localStorage.removeItem('refreshToken')
   localStorage.removeItem('usuario')
+}
+
+function notificarSesionExpirada(endpoint, message) {
+  limpiarSesionEnStorage()
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent(AUTH_UNAUTHORIZED_EVENT, {
@@ -70,7 +78,12 @@ function notificarSesionExpirada(endpoint, message) {
 }
 
 function esEndpointAutenticacion(endpoint) {
-  return endpoint.startsWith('/auth/login') || endpoint.startsWith('/auth/register')
+  return (
+    endpoint.startsWith('/auth/login') ||
+    endpoint.startsWith('/auth/register') ||
+    endpoint.startsWith('/auth/refresh') ||
+    endpoint.startsWith('/auth/logout')
+  )
 }
 
 function construirUsuarioDesdeAuth(data, fallbackUsername = '') {
@@ -83,16 +96,109 @@ function construirUsuarioDesdeAuth(data, fallbackUsername = '') {
   }
 }
 
+function guardarSesionEnStorage(data, fallbackUsername = '') {
+  localStorage.setItem('token', data.token)
+  if (data.refreshToken) {
+    localStorage.setItem('refreshToken', data.refreshToken)
+  }
+  const userObj = construirUsuarioDesdeAuth(data, fallbackUsername)
+  localStorage.setItem('usuario', JSON.stringify(userObj))
+  return userObj
+}
+
 /**
- * Cliente HTTP unificado con soporte Bearer token y manejo automatico de 401/JWT expirado
+ * Renueva la sesión llamando a POST /auth/refresh con deduplicación (single-flight):
+ * múltiples 401 simultáneos comparten una única petición de renovación.
  */
-export async function apiClient(endpoint, options = {}) {
+export async function renovarSesion() {
+  if (refreshPromise) {
+    return refreshPromise
+  }
+
+  refreshPromise = (async () => {
+    const storedRefreshToken = localStorage.getItem('refreshToken')
+    if (!storedRefreshToken) {
+      const err = new Error('Tu sesión ha expirado. Inicia sesión nuevamente.')
+      err.status = 401
+      throw err
+    }
+
+    const response = await fetch(`${BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: storedRefreshToken }),
+    })
+
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}))
+      const err = new Error(
+        errorBody.message || 'Tu sesión ha expirado. Inicia sesión nuevamente.'
+      )
+      err.status = response.status
+      err.body = errorBody
+      throw err
+    }
+
+    const data = await response.json()
+    if (!data?.token) {
+      const err = new Error('Respuesta de renovación inválida del servidor')
+      err.status = 401
+      throw err
+    }
+
+    const nuevoRefreshToken = data.refreshToken || storedRefreshToken
+    const userObj = guardarSesionEnStorage(
+      { ...data, refreshToken: nuevoRefreshToken },
+      data.username || ''
+    )
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(AUTH_SESSION_REFRESHED_EVENT, {
+          detail: {
+            token: data.token,
+            refreshToken: nuevoRefreshToken,
+            usuario: userObj,
+          },
+        })
+      )
+    }
+
+    return data.token
+  })().finally(() => {
+    refreshPromise = null
+  })
+
+  return refreshPromise
+}
+
+/**
+ * Cliente HTTP unificado con soporte Bearer token, renovación automática ante 401 / JWT vencido
+ * (reintentando una sola vez) y cierre de sesión si la renovación falla.
+ */
+export async function apiClient(endpoint, options = {}, _isRetry = false) {
   const esAuth = esEndpointAutenticacion(endpoint)
   let token = localStorage.getItem('token')
 
   if (token && !esAuth && isTokenExpired(token)) {
-    notificarSesionExpirada(endpoint, 'Tu sesión ha expirado. Inicia sesión nuevamente.')
-    token = null
+    if (!_isRetry && localStorage.getItem('refreshToken')) {
+      try {
+        token = await renovarSesion()
+      } catch (err) {
+        notificarSesionExpirada(
+          endpoint,
+          err.message || 'Tu sesión ha expirado. Inicia sesión nuevamente.'
+        )
+        if (endpoint.startsWith('/public/')) {
+          token = null
+        } else {
+          throw err
+        }
+      }
+    } else {
+      notificarSesionExpirada(endpoint, 'Tu sesión ha expirado. Inicia sesión nuevamente.')
+      token = null
+    }
   }
 
   const headers = {
@@ -107,6 +213,19 @@ export async function apiClient(endpoint, options = {}) {
   })
 
   if (!response.ok) {
+    if (response.status === 401 && !esAuth && !_isRetry && localStorage.getItem('refreshToken')) {
+      try {
+        await renovarSesion()
+      } catch (err) {
+        notificarSesionExpirada(
+          endpoint,
+          err.message || 'Tu sesión ha expirado. Inicia sesión nuevamente.'
+        )
+        throw err
+      }
+      return apiClient(endpoint, options, true)
+    }
+
     const errorBody = await response.json().catch(() => ({}))
     const campos = errorBody.fieldErrors ? Object.entries(errorBody.fieldErrors) : []
     const detalle = campos.length ? ` (${campos.map(([k, v]) => `${k}: ${v}`).join(', ')})` : ''
@@ -135,9 +254,7 @@ export async function loginUsuario(username, password) {
     body: JSON.stringify({ username, password }),
   })
   if (data?.token) {
-    localStorage.setItem('token', data.token)
-    const userObj = construirUsuarioDesdeAuth(data, username)
-    localStorage.setItem('usuario', JSON.stringify(userObj))
+    guardarSesionEnStorage(data, username)
   }
   return data
 }
@@ -155,11 +272,27 @@ export async function registrarUsuario({ username, email, password }) {
     }),
   })
   if (data?.token) {
-    localStorage.setItem('token', data.token)
-    const userObj = construirUsuarioDesdeAuth(data, username.trim())
-    localStorage.setItem('usuario', JSON.stringify(userObj))
+    guardarSesionEnStorage(data, username.trim())
   }
   return data
+}
+
+/**
+ * Cierre de sesión con revocación del refresh token en el servidor (POST /auth/logout)
+ */
+export async function cerrarSesionUsuario(refreshTokenParam) {
+  const refreshToken = refreshTokenParam || localStorage.getItem('refreshToken')
+  limpiarSesionEnStorage()
+  if (!refreshToken) return
+  try {
+    await fetch(`${BASE_URL}/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    })
+  } catch {
+    // La sesión local ya quedó limpia aunque el backend no esté disponible
+  }
 }
 
 /**
@@ -584,13 +717,25 @@ export async function cambiarEstadoUsuario(id, activo) {
 /**
  * Descargar reporte de métricas en formato CSV, PDF o JSON (GET /admin/dashboard/export)
  */
-export async function descargarReporteMetricas(format = 'csv') {
+export async function descargarReporteMetricas(format = 'csv', _isRetry = false) {
   const endpoint = `/admin/dashboard/export?format=${encodeURIComponent(format)}`
   let token = localStorage.getItem('token')
 
   if (token && isTokenExpired(token)) {
-    notificarSesionExpirada(endpoint, 'Tu sesión ha expirado. Inicia sesión nuevamente.')
-    throw new Error('Tu sesión ha expirado. Inicia sesión nuevamente.')
+    if (!_isRetry && localStorage.getItem('refreshToken')) {
+      try {
+        token = await renovarSesion()
+      } catch (err) {
+        notificarSesionExpirada(
+          endpoint,
+          err.message || 'Tu sesión ha expirado. Inicia sesión nuevamente.'
+        )
+        throw err
+      }
+    } else {
+      notificarSesionExpirada(endpoint, 'Tu sesión ha expirado. Inicia sesión nuevamente.')
+      throw new Error('Tu sesión ha expirado. Inicia sesión nuevamente.')
+    }
   }
 
   const headers = token ? { Authorization: `Bearer ${token}` } : {}
@@ -599,6 +744,19 @@ export async function descargarReporteMetricas(format = 'csv') {
   })
 
   if (!response.ok) {
+    if (response.status === 401 && !_isRetry && localStorage.getItem('refreshToken')) {
+      try {
+        await renovarSesion()
+      } catch (err) {
+        notificarSesionExpirada(
+          endpoint,
+          err.message || 'Tu sesión ha expirado. Inicia sesión nuevamente.'
+        )
+        throw err
+      }
+      return descargarReporteMetricas(format, true)
+    }
+
     const errorBody = await response.json().catch(() => ({}))
     const message = errorBody.message || `Error al exportar métricas (${response.status})`
     if (response.status === 401) {

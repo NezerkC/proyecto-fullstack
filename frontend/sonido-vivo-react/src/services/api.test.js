@@ -286,3 +286,258 @@ describe('api service: boletas y usuarios', () => {
     await expect(obtenerProductos({ size: 100 })).resolves.toEqual([])
   })
 })
+
+describe('api service: refresh token rotation, 401 retry & logout (#26)', () => {
+  const originalFetch = globalThis.fetch
+
+  beforeEach(() => {
+    localStorage.clear()
+    globalThis.fetch = vi.fn()
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+    vi.restoreAllMocks()
+  })
+
+  it('renews expired access token via /auth/refresh without logging out the user', async () => {
+    const expiredAccess = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) - 30,
+    })
+    const freshAccess = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 900,
+    })
+    localStorage.setItem('token', expiredAccess)
+    localStorage.setItem('refreshToken', 'rt-old')
+
+    const unauthorizedListener = vi.fn()
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, unauthorizedListener)
+
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          token: freshAccess,
+          refreshToken: 'rt-new',
+          username: 'admin',
+          roles: ['ROLE_ADMIN'],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ totalProducts: 50 }),
+      })
+
+    const metrics = await apiClient('/admin/dashboard/metrics')
+
+    expect(metrics).toEqual({ totalProducts: 50 })
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+    expect(globalThis.fetch.mock.calls[0][0]).toBe('/api/v1/auth/refresh')
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual({ refreshToken: 'rt-old' })
+    expect(globalThis.fetch.mock.calls[1][0]).toBe('/api/v1/admin/dashboard/metrics')
+    expect(globalThis.fetch.mock.calls[1][1].headers.Authorization).toBe(`Bearer ${freshAccess}`)
+    expect(localStorage.getItem('token')).toBe(freshAccess)
+    expect(localStorage.getItem('refreshToken')).toBe('rt-new')
+    expect(unauthorizedListener).not.toHaveBeenCalled()
+
+    window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, unauthorizedListener)
+  })
+
+  it('deduplicates multiple simultaneous 401 responses into a single /auth/refresh call', async () => {
+    const validAccess = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 900,
+    })
+    const renewedAccess = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 1800,
+    })
+    localStorage.setItem('token', validAccess)
+    localStorage.setItem('refreshToken', 'rt-concurrent-1')
+
+    let refreshCalls = 0
+    globalThis.fetch.mockImplementation(async (url, opts = {}) => {
+      if (url.endsWith('/auth/refresh')) {
+        refreshCalls += 1
+        await new Promise((resolve) => setTimeout(resolve, 15))
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: renewedAccess,
+            refreshToken: 'rt-concurrent-2',
+            username: 'admin',
+            roles: ['ROLE_ADMIN'],
+          }),
+        }
+      }
+
+      if (opts.headers?.Authorization === `Bearer ${validAccess}`) {
+        return {
+          ok: false,
+          status: 401,
+          json: async () => ({ message: 'Access token expired' }),
+        }
+      }
+
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ url, ok: true }),
+      }
+    })
+
+    const results = await Promise.all([
+      apiClient('/admin/products'),
+      apiClient('/admin/customers'),
+      apiClient('/admin/dashboard/metrics'),
+    ])
+
+    expect(refreshCalls).toBe(1)
+    expect(results).toHaveLength(3)
+    expect(localStorage.getItem('refreshToken')).toBe('rt-concurrent-2')
+  })
+
+  it('retries only once without loops when the retried request still returns 401', async () => {
+    const validAccess = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 900,
+    })
+    const renewedAccess = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 1800,
+    })
+    localStorage.setItem('token', validAccess)
+    localStorage.setItem('refreshToken', 'rt-1')
+
+    const listener = vi.fn()
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, listener)
+
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ message: 'Unauthorized first attempt' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          token: renewedAccess,
+          refreshToken: 'rt-2',
+          username: 'admin',
+          roles: ['ROLE_ADMIN'],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ message: 'Still unauthorized after refresh' }),
+      })
+
+    await expect(apiClient('/admin/users')).rejects.toMatchObject({
+      status: 401,
+      message: 'Still unauthorized after refresh',
+    })
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(3)
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(localStorage.getItem('refreshToken')).toBeNull()
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, listener)
+  })
+
+  it('renews session and retries report download (descargarReporteMetricas) on 401', async () => {
+    const { descargarReporteMetricas } = await import('./api')
+    const validAccess = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 900,
+    })
+    const renewedAccess = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 1800,
+    })
+    localStorage.setItem('token', validAccess)
+    localStorage.setItem('refreshToken', 'rt-report-1')
+
+    const fakeBlob = new Blob(['a,b\n1,2'], { type: 'text/csv' })
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ message: 'Expired' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          token: renewedAccess,
+          refreshToken: 'rt-report-2',
+          username: 'admin',
+          roles: ['ROLE_ADMIN'],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: { get: () => 'attachment; filename="reporte.csv"' },
+        blob: async () => fakeBlob,
+      })
+
+    const result = await descargarReporteMetricas('csv')
+
+    expect(result.filename).toBe('reporte.csv')
+    expect(globalThis.fetch).toHaveBeenCalledTimes(3)
+    expect(globalThis.fetch.mock.calls[2][1].headers.Authorization).toBe(`Bearer ${renewedAccess}`)
+  })
+
+  it('closes session and emits unauthorized event when /auth/refresh fails', async () => {
+    const validAccess = makeJwt({
+      sub: 'admin',
+      roles: ['ROLE_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 900,
+    })
+    localStorage.setItem('token', validAccess)
+    localStorage.setItem('refreshToken', 'rt-revoked')
+
+    const listener = vi.fn()
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, listener)
+
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ message: 'Expired access' }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ message: 'Refresh token revoked' }),
+      })
+
+    await expect(apiClient('/admin/customers')).rejects.toMatchObject({
+      status: 401,
+      message: 'Refresh token revoked',
+    })
+
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(localStorage.getItem('refreshToken')).toBeNull()
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, listener)
+  })
+})
+

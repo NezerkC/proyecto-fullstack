@@ -94,6 +94,8 @@ describe('VendedorPanel por rol', () => {
 
     expect(await screen.findByRole('button', { name: /Nueva Venta POS/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Clientes Oracle/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Cliente Mostrador General/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/Sin clientes disponibles en Oracle/i)).toBeInTheDocument()
 
     await userEvent.setup().click(screen.getByRole('button', { name: /Inventario & Stock/ }))
     await waitFor(() => {
